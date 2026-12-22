@@ -8,7 +8,6 @@ layout(std140, binding = 0) uniform buf {
     float phase; // of the wind, 0 to 2 pi
     float turn;  // of the head, in radians
     float lid;   // 0 is open, 1 is closed
-    float light; // 1 for the light on them
     vec2 size;   // of the picture
     vec2 pivot;  // of the head, in pixels of the picture
     vec2 lift;   // breath: body, head
@@ -38,7 +37,7 @@ void main() {
         float from = floor(min(lid, 0.999) * steps);
         eye.y = clamp(eye.y, rims.y * steps, 1.0 - rims.y * steps);
         vec4 less = from > 0.0 ? texture(closed, vec2(eye.x, (eye.y + from - 1.0) / steps)) : color;
-        color = light > 0.5 ? color * (1.0 - lid) : mix(less, texture(closed, vec2(eye.x, (eye.y + from) / steps)), lid * steps - from);
+        color = mix(less, texture(closed, vec2(eye.x, (eye.y + from) / steps)), lid * steps - from);
     }
     fragColor = color * qt_Opacity;
 }

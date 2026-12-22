@@ -9,18 +9,19 @@ ShaderEffect {
     required property var scene
     required property var motion
     required property Image source
-    property real light: 0
+    property bool light: false // the light on them: has closed eyes of its own, or does not blink
 
-    readonly property bool ready: maps.status === Image.Ready && (!motion.eyes || lids.status === Image.Ready)
+    readonly property string shut: (light ? motion.eyes?.light : motion.eyes?.file) ?? ""
+    readonly property bool ready: maps.status === Image.Ready && (!shut || lids.status === Image.Ready)
     Image { id: maps; visible: false; asynchronous: true; source: root.scene.file(root.motion.file) }
-    Image { id: lids; visible: false; asynchronous: true; source: root.motion.eyes ? root.scene.file(root.motion.eyes.file) : "" }
+    Image { id: lids; visible: false; asynchronous: true; source: root.shut ? root.scene.file(root.shut) : "" }
     property var map: maps
     property var closed: lids
 
     readonly property real phase: root.scene.phase
     readonly property real turn: root.scene.tilt
     readonly property point lift: root.scene.lift
-    readonly property real lid: root.motion.eyes ? blink(root.scene.time) : 0
+    readonly property real lid: root.shut ? blink(root.scene.time) : 0
     // Once in every 4.6 seconds, at any moment of them; sometimes twice.
     function blink(time: real): real {
         const turn = Math.floor(time / 4.6), any = k => Math.abs(Math.sin(turn * 12.9898 + k) * 43758.5453) % 1;
