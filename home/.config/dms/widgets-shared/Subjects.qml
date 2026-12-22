@@ -8,6 +8,7 @@ Item {
     property bool light: false // the light on them instead
     property bool moving: true
     property bool living: true // hair in the wind and so on, where the wallpaper has it
+    property string part: "shape" // of a wallpaper that draws itself
     readonly property bool ready: {
         let loaded = 0;
         for (let i = 0; i < all.count; i++)
@@ -15,6 +16,11 @@ Item {
         return loaded === (scene?.subjects.length ?? 0);
     }
 
+    Own {
+        id: own
+        scene: root.moving && root.living && !root.light ? root.scene : null
+        part: root.part
+    }
     Repeater {
         id: all
         model: root.scene?.subjects ?? []
@@ -34,7 +40,7 @@ Item {
             Image {
                 id: picture
                 anchors.fill: parent
-                visible: !(life.item?.ready ?? false)
+                visible: !own.ready && !(life.item?.ready ?? false)
                 source: root.scene.file(subject.index + (root.light ? "-light.png" : ".png"))
                 asynchronous: true
                 smooth: true

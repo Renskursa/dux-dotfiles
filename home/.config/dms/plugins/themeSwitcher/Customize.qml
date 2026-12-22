@@ -24,8 +24,8 @@ PanelWindow {
         {
             title: "Wallpaper",
             rows: [
-                info?.subjects?.some(s => s.motion) && { effect: "motion", text: "Breath, hair and cloth in the wind", icon: "air" },
-                info?.specks && { effect: "dust", text: "Drifting dust", icon: "grain" },
+                (info?.own || info?.subjects?.some(s => s.motion)) && { effect: "motion", text: info.own ? "The picture moves" : "Breath, hair and cloth in the wind", icon: "air" },
+                info?.specks && { effect: "dust", text: info.own ? "What flies in the air" : "Drifting dust", icon: "grain" },
                 info?.light && { effect: "light", text: "Light follows the music", icon: "graphic_eq", preview: "beat" },
                 info?.beam && { effect: "beam", text: "Turning beam", icon: "flare" },
                 info?.subjects?.some(s => s.moves[0] || s.moves[1]) && { effect: "depth", text: "Depth when the mouse moves", icon: "layers" },

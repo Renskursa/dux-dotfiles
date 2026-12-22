@@ -23,6 +23,7 @@ Item {
     // { width, height, native: [w, h], at: folder of the files, light: [x, y] or null, color, subjects: [{ box: [x, y, w, h], moves: [x, y] }],
     //   far: whether there is a skyline (far.png), beam: [x, y] of a light that turns like a lighthouse, sky: weather it always has,
     //   specks: dust that was painted into it (Specks.qml), and for a subject whole: the box of its file, motion: how it moves (Living.qml),
+    //   own: a wallpaper that draws itself (Own.qml),
     //   cover, tone: rows of digits, how full of subjects each part is and how bright }, places in parts of the picture
     property var info: null
     readonly property var subjects: info?.subjects ?? []
@@ -101,8 +102,8 @@ Item {
 
     // === Movement ===
     // One clock for all of it, or each effect would have the screen drawn anew at moments of its own.
-    readonly property bool alive: inLayers && on("motion") && subjects.some(s => s.motion)
-    readonly property bool dusty: inLayers && on("dust") && !!info.specks
+    readonly property bool alive: inLayers && on("motion") && (!!info.own || subjects.some(s => s.motion))
+    readonly property bool dusty: inLayers && on("dust") && !!info.specks && (alive || !info.own)
     property real time: 40
     property real beat: 0 // Scene.level, taken over with the clock
     Timer {

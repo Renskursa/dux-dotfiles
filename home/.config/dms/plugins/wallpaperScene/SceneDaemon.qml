@@ -122,17 +122,18 @@ Item {
                 opacity: complete ? 1 : 0
                 Behavior on opacity { NumberAnimation { duration: 400 } }
 
-                Layer { id: wall; source: window.scene?.inLayers ? window.scene.file("wall.jpg") : "" }
+                Layer { id: wall; visible: !own.ready; source: window.scene?.inLayers ? window.scene.file("wall.jpg") : "" }
+                Own { id: own; scene: window.scene; part: "back" }
                 Layer { source: window.scene?.lit ? window.scene.file("light.jpg") : ""; opacity: window.scene?.glow ?? 0 }
 
                 Beam { anchors.fill: parent; scene: window.scene }
                 Sky {}
 
-                Subjects { id: front; scene: window.scene?.inLayers ? window.scene : null }
+                Subjects { id: front; part: "front"; scene: window.scene?.inLayers ? window.scene : null }
                 Subjects { light: true; scene: window.scene?.lit ? window.scene : null; opacity: window.scene?.glow ?? 0 }
 
                 Loader {
-                    active: window.scene?.dusty ?? false
+                    active: (window.scene?.dusty ?? false) && !window.scene.info.own
                     sourceComponent: Specks { scene: window.scene }
                 }
                 Sky { front: true }

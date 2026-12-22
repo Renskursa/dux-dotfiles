@@ -14,4 +14,5 @@ ScreenScene ScreenScene.qml
 Subjects Subjects.qml
 singleton Place Place.qml
 Living Living.qml
+Own Own.qml
 Specks Specks.qml
