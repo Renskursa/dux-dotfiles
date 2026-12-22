@@ -1,0 +1,14 @@
+{
+    "id": "gamingCard",
+    "name": "Now Gaming",
+    "description": "Appears while a game runs: temperature, memory, play time and graphics driver errors",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "desktop",
+    "capabilities": ["desktop-widget"],
+    "component": "./GamingCard.qml",
+    "icon": "speed",
+    "settings": "./GamingCardSettings.qml",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read", "settings_write", "process"]
+}

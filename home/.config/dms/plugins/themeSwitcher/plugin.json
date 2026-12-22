@@ -1,0 +1,13 @@
+{
+    "id": "themeSwitcher",
+    "name": "Themes",
+    "description": "Switches between whole looks: wallpaper, light or dark, clock and cards",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./ThemeDaemon.qml",
+    "icon": "style",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read", "settings_write"]
+}

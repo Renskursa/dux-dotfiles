@@ -1,0 +1,174 @@
+#!/usr/bin/env python3
+"""Colours the mouse cursor like Dux's accent, and recolours it when the wallpaper changes.
+
+  dux-cursor          recolour once
+  dux-cursor watch    keep following (dux-cursor.service runs this, in niri only)
+  dux-cursor NAME     take the shapes of this installed cursor theme, best a black and white one; "Bibata" is the usual one
+
+The usual shapes are Bibata Modern (GPL-3.0), downloaded from its makers the first time.
+"""
+import hashlib, io, json, os, shutil, signal, struct, subprocess, sys, tarfile, urllib.request
+import numpy as np
+
+HOME = os.path.expanduser('~')
+SHAPES = HOME + '/.local/share/dux-cursor/shapes'
+BIBATA = ('https://github.com/ful1e5/Bibata_Cursor/releases/download/v2.0.7/Bibata-Modern-Classic.tar.xz', '7d3495864e5bbef02f5e77de760b2905903b63c71495a78ef6306d19a3b556d8')
+STATE = HOME + '/.local/share/dux-cursor/state.json'
+ICONS = HOME + '/.local/share/icons/'
+COLORS = HOME + '/.cache/dms/dms-colors.json'
+DEFAULT = HOME + '/.icons/default/index.theme'
+NIRI = HOME + '/.config/niri/accent-cursor.kdl'
+# Two names in turn: running apps only reload a cursor theme when its name changes.
+NAMES = ('Dux-Accent-A', 'Dux-Accent-B')
+IMAGE = 0xfffd0002
+
+def rgb(value):
+    return np.array([int(value[i:i + 2], 16) for i in (1, 3, 5)], dtype=np.float32)
+
+def palette():
+    with open(COLORS) as f:
+        data = json.load(f)
+    c = data['colors'][data.get('mode', 'dark')]
+    return {'fill': c['primary'], 'edge': c['background'], 'extra': c['tertiary']}
+
+def recolour(pixels, p):
+    """Black becomes the accent and white the outline; the spinner's colours become the third colour."""
+    bgra = np.frombuffer(pixels, np.uint8).reshape(-1, 4).astype(np.float32)
+    alpha = bgra[:, 3:4]
+    colour = np.where(alpha > 0, bgra[:, 2::-1] * 255 / np.maximum(alpha, 1), 0).clip(0, 255)
+    light = (colour @ np.array([0.299, 0.587, 0.114], dtype=np.float32))[:, None] / 255
+    high, low = colour.max(1, keepdims=True), colour.min(1, keepdims=True)
+    vivid = ((high - low) / 255 * 1.6).clip(0, 1)
+    out = p['fill'] * (1 - light) + p['edge'] * light
+    out = out * (1 - vivid) + p['extra'] * vivid
+    result = np.empty_like(bgra)
+    result[:, :3] = (out * alpha / 255)[:, ::-1]
+    result[:, 3:4] = alpha
+    return result.round().astype(np.uint8).tobytes()
+
+def convert(source, target, p):
+    data = bytearray(open(source, 'rb').read())
+    assert data[:4] == b'Xcur', source
+    header, _, count = struct.unpack_from('<III', data, 4)
+    for i in range(count):
+        kind, _, at = struct.unpack_from('<III', data, header + i * 12)
+        if kind == IMAGE:
+            size, _, _, _, w, h = struct.unpack_from('<IIIIII', data, at)
+            data[at + size:at + size + w * h * 4] = recolour(data[at + size:at + size + w * h * 4], p)
+    with open(target, 'wb') as f:
+        f.write(data)
+
+def write(path, text):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.new', 'w') as f:
+        f.write(text)
+    os.replace(path + '.new', path)
+
+def fetch_shapes():
+    with urllib.request.urlopen(BIBATA[0], timeout=60) as r:
+        packed = r.read()
+    if hashlib.sha256(packed).hexdigest() != BIBATA[1]:
+        raise OSError('Bibata arrived damaged')
+    with tarfile.open(fileobj=io.BytesIO(packed)) as tar:
+        tar.extractall(SHAPES + '.new', filter='data')
+    os.rename(SHAPES + '.new/Bibata-Modern-Classic/cursors', SHAPES)
+    shutil.rmtree(SHAPES + '.new')
+
+def choose(theme):
+    """Another theme's shapes are linked in the place of Bibata's, which come back when they are missing."""
+    found = next((p for p in (f'{base}/{theme}/cursors' for base in (HOME + '/.icons', ICONS, '/usr/share/icons')) if os.path.isdir(p)), None)
+    if theme != 'Bibata' and (not found or theme in NAMES):
+        sys.exit(f'There is no cursor theme {theme}')
+    if os.path.islink(SHAPES):
+        os.unlink(SHAPES)
+    elif os.path.isdir(SHAPES) and theme != 'Bibata':
+        shutil.rmtree(SHAPES)
+    if theme != 'Bibata':
+        os.makedirs(os.path.dirname(SHAPES), exist_ok=True)
+        os.symlink(found, SHAPES)
+
+def build(name, colours):
+    if not os.path.exists(SHAPES):
+        fetch_shapes()
+    p = {k: rgb(v) for k, v in colours.items()}
+    new = ICONS + '.' + name + '.new'
+    shutil.rmtree(new, ignore_errors=True)
+    os.makedirs(new + '/cursors')
+    for entry in os.scandir(SHAPES):
+        target = new + '/cursors/' + entry.name
+        if entry.is_symlink():
+            os.symlink(os.readlink(entry.path), target)
+        else:
+            convert(entry.path, target, p)
+    write(new + '/index.theme', f'[Icon Theme]\nName={name}\nComment=Bibata Modern in the wallpaper\'s accent colour\n')
+    shutil.rmtree(ICONS + name, ignore_errors=True)
+    os.rename(new, ICONS + name)
+
+def gsettings(*args):
+    return subprocess.run(['gsettings', *args], capture_output=True, text=True).stdout.strip().strip("'")
+
+def load():
+    try:
+        with open(STATE) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def use(name, tick):
+    write(DEFAULT, f'[Icon Theme]\nName=Default\nComment=Default cursor theme\nInherits={name}\n')
+    gsettings('set', 'org.gnome.desktop.interface', 'cursor-theme', name)
+    # niri has no command to reload cursors. It does so when its cursor settings change, so the delay moves by 1 ms.
+    write(NIRI, f'// Written by dux-cursor. The odd millisecond makes niri reload the cursor.\ncursor {{ hide-after-inactive-ms {3000 + tick}; }}\n')
+
+def follow(force=False):
+    state, colours = load(), palette()
+    if not force and state.get('active') and state.get('colours') == colours:
+        return
+    tick = 1 - state.get('tick', 1)
+    name = NAMES[tick]
+    build(name, colours)
+    if not state.get('active'):
+        state['before'] = {'default': open(DEFAULT).read() if os.path.exists(DEFAULT) else None,
+                           'gsettings': gsettings('get', 'org.gnome.desktop.interface', 'cursor-theme')}
+    state.update(active=True, colours=colours, tick=tick)
+    write(STATE, json.dumps(state, indent=2))
+    use(name, tick)
+    print('Cursor:', name, colours, flush=True)
+
+def restore():
+    """Other desktops get back the cursor they had."""
+    state = load()
+    before = state.get('before')
+    if not state.get('active') or not before:
+        return
+    if before['default']:
+        write(DEFAULT, before['default'])
+    if before['gsettings']:
+        gsettings('set', 'org.gnome.desktop.interface', 'cursor-theme', before['gsettings'])
+    state['active'] = False
+    write(STATE, json.dumps(state, indent=2))
+
+def attempt(force=False):
+    try:
+        follow(force)
+    except (OSError, ValueError, KeyError) as e:
+        print('Keeping the current cursor:', repr(e), file=sys.stderr, flush=True)
+
+if __name__ == '__main__':
+    if sys.argv[1:] != ['watch']:
+        if sys.argv[1:]:
+            choose(sys.argv[1])
+        follow(force=True)
+        sys.exit()
+    signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+    folder, name = os.path.split(COLORS)
+    os.makedirs(folder, exist_ok=True)
+    watcher = subprocess.Popen(['inotifywait', '-mq', '-e', 'close_write,moved_to', '--format', '%f', folder], stdout=subprocess.PIPE, text=True)
+    try:
+        attempt()
+        for line in watcher.stdout:
+            if line.strip() == name:
+                attempt()
+    finally:
+        watcher.terminate()
+        restore()

@@ -1,0 +1,11 @@
+[Unit]
+Description=Tells when a Dux update broke a widget
+After=dms.service
+
+[Service]
+Type=oneshot
+ExecStart=%h/.local/bin/dux-check
+TimeoutStartSec=90
+
+[Install]
+WantedBy=dms.service

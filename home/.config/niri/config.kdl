@@ -1,0 +1,112 @@
+// niri with Dux. Your own things (monitors, keyboard, mouse, shortcuts) go in local.kdl next to this file:
+// it comes last, so it wins. Dux writes dms/*.kdl itself; its shortcuts are there.
+// Dux is started by dms.service, only in niri, so do not start it here.
+
+config-notification { disable-failed; }
+hotkey-overlay { skip-at-startup; }
+prefer-no-csd
+screenshot-path "~/Pictures/Screenshots/Screenshot from %Y-%m-%d %H-%M-%S.png"
+gestures { hot-corners { off; }; }
+
+environment {
+    ELECTRON_OZONE_PLATFORM_HINT "auto"
+    TERMINAL "ghostty"
+}
+
+spawn-sh-at-startup "dbus-update-activation-environment --systemd WAYLAND_DISPLAY XDG_CURRENT_DESKTOP"
+
+layout {
+    center-focused-column "never"
+    preset-column-widths {
+        proportion 0.33333
+        proportion 0.5
+        proportion 0.66667
+    }
+    default-column-width { proportion 0.5; }
+    border { off; }
+    shadow {
+        on
+        softness 30
+        spread 5
+        offset x=0 y=5
+    }
+}
+
+// Wallpaper sits behind workspaces, also in the overview.
+layer-rule {
+    match namespace="^quickshell$"
+    place-within-backdrop true
+}
+overview { workspace-shadow { off; }; }
+
+debug { honor-xdg-activation-with-invalid-serial; }
+
+// Leaves Mod+Tab free for the overview.
+recent-windows {
+    binds {
+        Alt+Tab         { next-window scope="output"; }
+        Alt+Shift+Tab   { previous-window scope="output"; }
+        Alt+grave       { next-window filter="app-id"; }
+        Alt+Shift+grave { previous-window filter="app-id"; }
+    }
+}
+
+// === Dux ===
+include optional=true "dms/colors.kdl"
+include optional=true "dms/layout.kdl"
+include optional=true "dms/alttab.kdl"
+include optional=true "dms/animations.kdl"
+include optional=true "dms/binds.kdl"
+include optional=true "dms/cursor.kdl"
+include optional=true "dms/input.kdl"
+include optional=true "dms/windowrules.kdl"
+include optional=true "dms/wpblur.kdl"
+include optional=true "dms/outputs.kdl"
+// Written by dux-colors and dux-cursor from the wallpaper's colours.
+include optional=true "window-effects.kdl"
+include optional=true "accent-cursor.kdl"
+// Shows the focused window by fading the others, instead of by an outline. Must stay below Dux's files.
+include optional=true "focus-dim.kdl"
+include optional=true "video-now.kdl"
+
+// Files on glass, together with ~/.config/gtk-4.0/dux-glass.css.
+window-rule {
+    match app-id=r#"^org\.gnome\.Nautilus$"#
+    background-effect { blur true; xray true; }
+}
+
+// Hovering focuses the monitor/window but never scrolls the view.
+input { focus-follows-mouse max-scroll-amount="0%"; }
+
+// === Window rules ===
+// on-demand VRR only engages for windows carrying this rule.
+window-rule {
+    match app-id=r#"^steam_app_"#
+    match app-id=r#"^gamescope$"#
+    match app-id=r#"^mpv$"#
+    variable-refresh-rate true
+}
+window-rule {
+    match app-id=r#"^org\.gnome\.Calculator$"#
+    match app-id=r#"^blueman-manager$"#
+    match app-id=r#"^xdg-desktop-portal"#
+    open-floating true
+}
+window-rule {
+    match app-id=r#"firefox$"# title="^Picture-in-Picture$"
+    open-floating true
+}
+window-rule {
+    match app-id=r#"^steam$"# title=r#"^notificationtoasts_\d+_desktop$"#
+    default-floating-position x=10 y=10 relative-to="bottom-right"
+    open-focused false
+}
+
+binds {
+    Mod+F1 hotkey-overlay-title="Keyboard Shortcuts" { spawn "dms" "ipc" "call" "keybinds" "toggle" "niri"; }
+    Mod+F10 hotkey-overlay-title="Themes" { spawn "dms" "ipc" "call" "themes" "toggle"; }
+    // What extras/lone-super sends for a tap on Super alone.
+    Mod+Z hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+}
+
+include optional=true "local.kdl"

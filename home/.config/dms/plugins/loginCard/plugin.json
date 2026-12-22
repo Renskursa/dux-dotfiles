@@ -1,0 +1,13 @@
+{
+    "id": "loginCard",
+    "name": "Login Screen",
+    "description": "Draws the lock screen with the code of a look, while Dux's own password box does the work",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "desktop",
+    "capabilities": ["desktop-widget"],
+    "component": "./LoginCard.qml",
+    "icon": "lock",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read"]
+}

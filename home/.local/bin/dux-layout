@@ -1,0 +1,358 @@
+#!/usr/bin/env python3
+"""Places the desktop cards to suit this computer's screens and wallpaper:  dux-layout name [options]
+
+  scene      everything: a large clock behind whoever is in the wallpaper, music and chat at the side, a row of
+             cards below, light, movement and weather in the wallpaper, and Now Gaming on another screen
+  split      clock, music and chat on a plain wallpaper
+  minimal    clock and music
+
+  --clock digits|stacked|day|dots|hands|words     how the clock looks, or the name of a file in ~/.config/dms/clocks
+  --at 0.1,0.1,0.8,0.4                            where the clock goes: left, top, width, height in parts of the picture
+  --media tall|wide|strip                         the shape of the music card
+  --cards clock,media,servers                     these cards instead of the ones above
+  --login 0.2,0.8,ring                            the password on the lock screen: its middle in parts of the picture, and pill, expressive,
+                                                  dots, ring or minimal; otherwise where there is room for it
+  --put media=0.8,0.7,0.19,0.2                    where a card goes: left, top, width, height in parts of the screen. For each card
+  --back art|surface|stone                        what the cards are made of
+  --drawn 'Old Game'                              by the code in ~/.config/dms/looks/Old Game, for the cards it has a file for
+  --front                                         nobody in the wallpaper stands before the cards
+  --screen DP-1                                   where they go; otherwise the largest
+
+Cards for software that is not installed are left out. Everything can be moved by hand afterwards: right click
+on the desktop. Running this again puts it all back.
+"""
+import argparse, hashlib, json, os, re, subprocess, sys
+
+HOME = os.path.expanduser('~')
+SETTINGS, PLUGINS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.config/dms/plugin_settings.json', HOME + '/.local/state/dms/session.json'
+# Sizes on a screen 1234 high; others get them scaled. (plugin, name, width, height, least width, least height)
+CARDS = {
+    'clock': ('clockCard', 'Clock', 900, 420, 160, 72), 'media': ('mediaCard', 'Media Player', 365, 428, 240, 300),
+    'discord': ('discordCard', 'Discord Channel', 365, 370, 240, 140), 'games': ('gamesCard', 'Continue Playing', 420, 190, 340, 160),
+    'ai': ('aiCard', 'AI Sessions', 330, 190, 260, 150), 'servers': ('serversCard', 'Game Servers', 230, 190, 200, 150),
+    'gaming': ('gamingCard', 'Now Gaming', 300, 204, 240, 180)}
+CLOCKS = {'digits': (900, 420), 'stacked': (430, 560), 'day': (1150, 400), 'dots': (900, 340), 'hands': (470, 470), 'words': (760, 430)}
+MEDIA = {'tall': (365, 428, 240, 300), 'wide': (430, 190, 300, 130), 'strip': (430, 84, 300, 76)}
+LAYOUTS = {'scene': list(CARDS), 'split': ['clock', 'media', 'discord'], 'minimal': ['clock', 'media']}
+# Where the AI tools that the card can show keep their things.
+AI = {'claude': '.claude', 'codex': '.codex', 'agy': '.gemini/antigravity-cli', 'opencode': '.local/share/opencode', 'ollama': '.ollama'}
+EDGE, GAP, BAR, DOCK = 23, 14, 64, 96  # room at the edges of a screen, and at those with a bar or the dock
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except FileNotFoundError:
+        return {}
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.new', 'w') as f:
+        json.dump(data, f, indent=2)
+    os.replace(path + '.new', path)
+
+def screens():
+    """Every screen, the largest first, which is also what Scene.qml goes by"""
+    def ask(*command):
+        return json.loads(subprocess.run(command, capture_output=True, text=True, check=True).stdout)
+    if os.environ.get('HYPRLAND_INSTANCE_SIGNATURE'):
+        found = [{'name': o['name'], 'model': o['model'], 'w': round((o['height'] if o['transform'] % 2 else o['width']) / o['scale']),
+                  'h': round((o['width'] if o['transform'] % 2 else o['height']) / o['scale'])} for o in ask('hyprctl', '-j', 'monitors')]
+    else:
+        found = [{'name': o['name'], 'model': o['model'], 'w': o['logical']['width'], 'h': o['logical']['height']} for o in ask('niri', 'msg', '--json', 'outputs').values() if o['logical']]
+    return sorted(found, key=lambda s: -s['w'] * s['h'])
+
+def servers():
+    """The servers written in that card's settings"""
+    return next((i['config'].get('servers') for i in load(SETTINGS).get('desktopWidgetInstances', []) if i['widgetType'] == 'serversCard'), None)
+
+def wanted(card):
+    """Whether there is anything for this card to show"""
+    places = {'discord': ['.config/vesktop/settings', '.var/app/dev.vencord.Vesktop'], 'games': ['.local/share/Steam', '.var/app/com.valvesoftware.Steam', '.local/share/lutris', '.var/app/net.lutris.Lutris'], 'ai': AI.values()}
+    if card == 'servers':
+        return bool(servers())
+    return card not in places or any(os.path.exists(f'{HOME}/{p}') for p in places[card])
+
+def custom(name):
+    """What the code of a clock says about itself: which look takes its place where it does not fit and on the lock screen,
+    where the password goes in the middle; and, to go around whoever is in front, its place in parts of their box"""
+    try:
+        with open(f'{HOME}/.config/dms/clocks/{name}.qml') as f:
+            code = f.read()
+    except OSError:
+        sys.exit(f"No clock {name}. There are {', '.join(CLOCKS)} and what is in ~/.config/dms/clocks")
+    instead, around = re.search(r'^// instead: (\w+)$', code, re.M), re.search(r'^// around: ([-\d., ]+)$', code, re.M)
+    return instead[1] if instead and instead[1] in CLOCKS else 'digits', around and [float(v) for v in around[1].split(',')]
+
+def looked(screen, session, settings):
+    """Two functions: how much of a part of the screen is taken by whoever is in the wallpaper, 0 to 1, and where a part of
+    the picture is on the screen. And the largest of those in it, as such a part, or None."""
+    picture = (session.get('perMonitorWallpaper') and session.get('monitorWallpapers', {}).get(screen['name'])) or session.get('wallpaperPath') or ''
+    folder = f'{HOME}/.local/share/dux-depth/{os.path.splitext(os.path.basename(picture))[0]}-{hashlib.md5(picture.encode()).hexdigest()[:8]}'
+    if '/dux-themes/' in picture and os.path.basename(picture) == 'wallpaper.jpg':
+        folder = os.path.dirname(picture)
+    scene = load(folder + '/scene.json')
+    if not scene:
+        return lambda *box: 0, lambda x, y, w, h: tuple(round(v * s) for v, s in zip((x, y, w, h), (screen['w'], screen['h']) * 2)), None
+    across, down = screen['w'] / scene['width'], screen['h'] / scene['height']
+    fill = (session.get('perMonitorWallpaper') and session.get('monitorWallpaperFillModes', {}).get(screen['name'])) or settings.get('wallpaperFillMode', 'Fill')
+    if fill != 'Stretch':
+        across = down = (min if fill == 'Fit' else max)(across, down)
+    grid, rows = scene['cover'], len(scene['cover'])
+    parts = (0, 0.5, 1) if fill == 'Scrolling' else (0.5,)  # which part of the picture shows, from its start to its end
+    def covered(x, y, w, h, part):
+        def cells(at, size, whole, picture, count):
+            left = (picture - whole) * part
+            return range(max(0, int((at + left) / picture * count)), min(count, int((at + size + left) / picture * count) + 1))
+        seen = [int(grid[r][c]) / 9 for r in cells(y, h, screen['h'], scene['height'] * down, rows) for c in cells(x, w, screen['w'], scene['width'] * across, len(grid[0]))]
+        return sum(seen) / max(1, len(seen))
+    def placed(x, y, w, h):
+        wide, tall = scene['width'] * across, scene['height'] * down
+        return tuple(round(v) for v in ((screen['w'] - wide) / 2 + x * wide, (screen['h'] - tall) / 2 + y * tall, w * wide, h * tall))
+    return (lambda *box: max(covered(*box, part) for part in parts)), placed, max((s['box'] for s in scene['subjects']), key=lambda b: b[2] * b[3], default=None)
+
+def apart(a, b):
+    return a[0] >= b[0] + b[2] + GAP or b[0] >= a[0] + a[2] + GAP or a[1] >= b[1] + b[3] + GAP or b[1] >= a[1] + a[3] + GAP
+
+def edges(settings, screen):
+    """How much room to leave: (left, top, right, bottom)"""
+    room = {0: EDGE, 1: EDGE, 2: EDGE, 3: EDGE}  # top, bottom, left, right, as Dux counts them
+    for key, size in (('barConfigs', BAR), ('dockConfigs', DOCK)):
+        for b in settings.get(key) or [{'position': 0 if size == BAR else 1}]:
+            on = b.get('screenPreferences') or ['all']
+            if b.get('enabled', True) and b.get('visible', True) and ('all' in on or any(isinstance(s, dict) and s.get('name') == screen['name'] for s in on)):
+                room[b.get('position', 0)] = max(room.get(b.get('position', 0), 0), size)
+    return room[2], room[0], room[3], room[1]
+
+def arrange(screen, cards, full, behind, room, clock='digits', media='tall', at=None):
+    """{card: (x, y, width, height)}; at: where the clock goes, if that is known"""
+    W, H = screen['w'], screen['h']
+    LEFT, TOP, RIGHT, BOTTOM = room
+    scale = max(0.6, min(1.5, H / 1234, W / 1500))
+    size = {c: (max(low, round(w * scale)), max(least, round(h * scale))) for c, (_, _, w, h, low, least) in CARDS.items()}
+    size['clock'] = tuple(round(v * scale) for v in CLOCKS.get(clock, (1100, 500)))
+    w, h, low, least = MEDIA[media]
+    size['media'] = max(low, round(w * scale)), max(least, round(h * scale))
+    places = {}
+    if at:
+        x, y = max(LEFT, at[0]), max(TOP, at[1])
+        places['clock'] = x, y, min(at[0] + at[2], W - RIGHT) - x, min(at[1] + at[3], H - BOTTOM) - y
+    # Music and chat: the side where less is going on.
+    column = [c for c in ('media', 'discord') if c in cards and (c != 'media' or media == 'tall')]
+    if column:
+        width = size[column[0]][0]
+        left, right = LEFT, W - RIGHT - width
+        x, y = right if full(right, TOP, width, H - TOP) <= full(left, TOP, width, H - TOP) + 0.02 else left, TOP
+        def free(x):
+            return all(apart((x, TOP, width, size[column[0]][1]), p) for p in places.values())
+        if not free(x) and free(left + right - x):
+            x = left + right - x
+        for c in column:
+            if y + size[c][1] <= H - (EDGE if BOTTOM == DOCK else BOTTOM) and all(apart((x, y, width, size[c][1]), p) for p in places.values()):  # a dock is in the middle
+                places[c] = (x, y, width, size[c][1])
+                y += size[c][1] + GAP
+    # The row below: as many as fit, where they hide least, rather in the middle.
+    row = [c for c in ('media', 'games', 'ai', 'servers') if c in cards and c not in places]
+    while row:
+        width, height = sum(size[c][0] for c in row) + GAP * (len(row) - 1), max(size[c][1] for c in row)  # all as tall as the tallest
+        y = H - BOTTOM - height
+        spots = [x for x in range(LEFT, W - RIGHT - width + 1, 10) if all(apart((x, y, width, height), p) for p in places.values())]
+        if spots:
+            def hidden(x):
+                worst = 0
+                for c in row:
+                    worst, x = max(worst, full(x, y, size[c][0], height) * size[c][0] / 300), x + size[c][0] + GAP
+                return worst
+            x = min(spots, key=lambda x: hidden(x) + 0.1 * abs(x + width / 2 - W / 2) / W)
+            for c in row:
+                tall = size[c][1] if c == 'media' else height
+                places[c] = (x, y + height - tall, size[c][0], tall)
+                x += size[c][0] + GAP
+            break
+        row.pop()
+    if 'gaming' in cards:
+        places['gaming'] = (W - RIGHT - size['gaming'][0], H - BOTTOM - size['gaming'][1], *size['gaming'])
+    if 'clock' in places:
+        return places
+    # The clock: large and high up. Behind somebody it should be covered a little, or it could as well be in front.
+    best = None
+    for part in (1, 0.85, 0.7, 0.55):
+        w, h = (round(v * part) for v in size['clock'])
+        for y in range(TOP, max(TOP, H // 2 - h // 3) + 1, 20):
+            for x in range(LEFT, W - RIGHT - w + 1, 20):
+                if not all(apart((x, y, w, h), p) for p in places.values()):
+                    continue
+                digits, date = (full(x + a * w, y + b * h, c * w, d * h) for a, b, c, d in
+                                (((0.13, 0.12, 0.74, 0.44), (0.18, 0.62, 0.64, 0.18)) if clock == 'digits' else ((0.06, 0.06, 0.88, 0.7), (0.2, 0.82, 0.6, 0.12))))
+                if max(digits, date) > (0.2 if behind else 0.02):
+                    continue
+                # No letter may vanish altogether: the numbers can be guessed from half of them, words cannot.
+                if behind and digits and clock != 'digits' and any(full(x + i * w / 8, y + j * h / 3, w / 8, h / 3) > 0.45 for i in range(8) for j in range(3)):
+                    continue
+                cost = (1 - part) + 2 * abs(digits - (0.08 if behind else 0)) + 4 * date + 0.6 * abs(y - (0.13 * H if TOP == BAR else TOP + 0.08 * H)) / H + 0.5 * abs(x + w / 2 - W / 2) / W
+                if best is None or cost < best[0]:
+                    best = (cost, (x, y, w, h))
+    places['clock'] = best[1] if best else (LEFT, TOP, *(max(low, v // 2) for v, low in zip(size['clock'], CARDS['clock'][4:])))
+    return places
+
+LOGIN = (420, 56)
+
+def signing(screen, full, taken, room):
+    """Where the password goes on the lock screen: over nobody and nothing, rather below the clock"""
+    (w, h), (W, H) = LOGIN, (screen['w'], screen['h'])
+    x0, y0, w0, h0 = taken[0]
+    spots = [(x, y, w, h) for y in range(H // 4, H - room[3] - h - 90, 30) for x in range(room[0] + EDGE, W - room[2] - EDGE - w, 30) if all(apart((x, y, w, h), t) for t in taken)]
+    # The messages are below it.
+    return min(spots, key=lambda s: 4 * full(s[0], s[1], w, h + 90) + abs(s[0] + w / 2 - x0 - w0 / 2) / W + abs(s[1] - y0 - h0 - 60) / H, default=((W - w) // 2, (H - h) // 2, w, h))
+
+def covers(look):
+    """What the lock screen of a look takes the place of, or None if it has none"""
+    try:
+        with open(f'{HOME}/.config/dms/looks/{look}/loginCard.qml') as f:
+            named = re.search(r'^// covers: (.+)$', f.read(), re.M)
+            return named[1].split() if named else []
+    except OSError:
+        return None
+
+def anchored(place, screen):
+    """The way Dux keeps places: from the nearest edge or the middle, so they stay right on a screen of another size"""
+    x, y, w, h = place
+    result = {'width': w, 'height': h}
+    for axis, at, size, whole in (('x', x, w, screen['w']), ('y', y, h, screen['h'])):
+        middle, end = at - (whole - size) / 2, whole - size - at
+        anchor, offset = ('center', middle) if abs(middle) <= min(at, end) else ('end', end) if end < at else ('start', at)
+        result[axis] = offset
+        if anchor != 'start':
+            result['anchor' + axis.upper()] = anchor
+    return result
+
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('name', choices=LAYOUTS)
+    a.add_argument('--clock')
+    a.add_argument('--at', type=lambda v: tuple(map(float, v.split(','))))
+    a.add_argument('--media', choices=MEDIA, default='tall')
+    a.add_argument('--cards', type=lambda v: v.split(','))
+    a.add_argument('--put', action='append', default=[], type=lambda v: (v.split('=')[0], tuple(map(float, v.split('=')[1].split(',')))))
+    a.add_argument('--back', choices=('art', 'surface', 'stone'))
+    a.add_argument('--drawn', default='')
+    a.add_argument('--login', type=lambda v: v.split(','))
+    a.add_argument('--front', action='store_true')
+    a.add_argument('--screen')
+    a.add_argument('--look', help='a file with settings for Dux to set as well, such as look.json')
+    a.add_argument('--print', metavar='PICTURE', help='changes nothing, but prints the places for this wallpaper')
+    a = a.parse_args()
+    all_screens = screens()
+    main = next((s for s in all_screens if s['name'] == a.screen), None) if a.screen else all_screens[0]
+    if not main:
+        sys.exit(f"No screen {a.screen}, only {', '.join(s['name'] for s in all_screens)}")
+    others = [s for s in all_screens if s is not main]
+    cards, scene = a.cards or [c for c in LAYOUTS[a.name] if wanted(c)], a.name == 'scene'
+    if set(cards) - set(CARDS):
+        sys.exit('The cards are ' + ', '.join(CARDS))
+    settings, plugins, session = load(SETTINGS), load(PLUGINS), load(SESSION)
+    if a.look:
+        look = load(a.look) or sys.exit(f'There is no {a.look}')
+        settings.update(look['settings'])
+        session.update({k: os.path.expanduser(v) for k, v in look['session'].items()})
+    if a.print:
+        session.update(wallpaperPath=a.print, perMonitorWallpaper=False)
+        settings['wallpaperFillMode'] = 'Fill'
+    look = {s['name']: looked(s, session, settings) for s in all_screens}
+    full = {name: l[0] for name, l in look.items()}
+
+    positions = session.setdefault('desktopWidgetInstancePositions', {})
+    instances = {i['id']: i for i in settings.setdefault('desktopWidgetInstances', [])}
+    now = instances.get('dw_clockcard_1', {}).get('config', {})
+    clock = a.clock or (now.get('code') if now.get('face') == 'custom' else now.get('face')) or 'digits'
+    plain, around = (clock, None) if clock in CLOCKS else custom(clock)
+    _, placed, them = look[main['name']]
+    at = a.at
+    if not at and scene and them and around:
+        at = [them[0] + around[0] * them[2], them[1] + around[1] * them[3], around[2] * them[2], around[3] * them[3]]
+    at = at and placed(*at)
+    if around and not at or at and (min(at[0] + at[2], main['w']) - max(at[0], 0) < 0.8 * at[2] or min(at[1] + at[3], main['h']) - max(at[1], 0) < 0.8 * at[3]):
+        clock, at = plain, None  # nobody to go around, or that part of the picture does not show on this screen
+    places = {c: (p, main) for c, p in arrange(main, [c for c in cards if c != 'gaming'], full[main['name']], scene, edges(settings, main), clock, a.media, at).items() if c in cards}
+    places.update({c: (tuple(round(v * s) for v, s in zip(p, (main['w'], main['h']) * 2)), main) for c, p in a.put if c in cards})
+    if 'gaming' in cards:
+        # Never over the game itself, so rather on another screen.
+        side = (others or [main])[0]
+        places['gaming'] = (arrange(side, ['gaming'], full[side['name']], False, edges(settings, side))['gaming'], side)
+    for card, (plugin, title, *_) in CARDS.items():
+        id = f'dw_{plugin.lower()}_1'
+        if card in places:
+            place, screen = places[card]
+            if id not in instances:
+                first = {'media': {'artStyle': 'square', 'showLyrics': True, 'hideWhenIdle': True}, 'ai': {tool: os.path.exists(f'{HOME}/{p}') for tool, p in AI.items()}}
+                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first.get(card, {})}
+                settings['desktopWidgetInstances'].append(instances[id])
+            instances[id]['config'].update({
+                'displayPreferences': [{'name': screen['name'], 'model': screen['model']}],
+                'background': 'none' if card == 'clock' else a.back or ('art' if card == 'media' else 'surface'),
+                'look': a.drawn, 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0, 'behind': scene and card != 'gaming' and (card == 'clock' or not a.front),
+                **({'showOnOverlay': True, 'clickThrough': True} if card == 'gaming' else ({'face': clock} if clock in CLOCKS else {'face': 'custom', 'code': clock}) if card == 'clock' else {})})
+            positions[id] = {screen['name']: anchored(place, screen)}
+            plugins.setdefault(plugin, {})['enabled'] = True
+        if id in instances:
+            instances[id]['enabled'] = card in places
+    for daemon in ('themeSwitcher', 'videoFocus', 'appIcons'):
+        plugins.setdefault(daemon, {}).setdefault('enabled', True)
+    plugins.setdefault('wallpaperScene', {}).update(enabled=scene, screen=a.screen or plugins.get('wallpaperScene', {}).get('screen', 'largest'))
+
+    # The lock screen: clock and music as on the desktop, a plain clock on the other screens, and the password where there is room.
+    lock = {i['id']: i for i in settings.get('lockScreenWidgetInstances') or []}
+    if 'lock_clockcard' in lock:
+        for id, plugin, title in ('lock_sideclock', 'clockCard', 'Clock on the other screens'), ('lock_logincard', 'loginCard', 'Login Screen'):
+            if id not in lock:
+                lock[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': {'background': 'none', 'behind': plugin == 'clockCard'}}
+        settings['lockScreenWidgetInstances'] = [lock['lock_logincard']] + [i for i in lock.values() if i['id'] != 'lock_logincard']  # the first is on top
+        plugins.setdefault('loginCard', {})['enabled'] = True
+        there = {s['name']: arrange(s, ['media'] if s is main else [], full[s['name']], True, edges(settings, s), plain) for s in all_screens}
+        there[main['name']].update({c: p for c, (p, s) in places.items() if s is main})
+        drawn = covers(a.drawn) if a.drawn else None
+        on = lambda *screens: [{'name': s['name'], 'model': s['model']} for s in screens]
+        face = {'face': clock} if clock in CLOCKS else {'face': 'custom', 'code': clock}
+        for id, part, enabled, config in (
+                ('lock_logincard', '', drawn is not None, {'look': a.drawn, 'displayPreferences': ['all']}), ('lock_clockcard', 'clock', True, {**face, 'displayPreferences': on(main)}),
+                ('lock_sideclock', 'clock', bool(others), {'face': plain, 'displayPreferences': on(*others)}), ('lock_mediacard', 'media', True, {'displayPreferences': on(main)}),
+                ('lock_notifications', 'notifications', True, {}), ('lock_status', 'status', True, {}), ('lock_power', 'power', True, {})):
+            if id in lock:
+                lock[id]['enabled'] = enabled and part not in (drawn or [])
+                lock[id].setdefault('config', {}).update(config)
+        positions['lock_clockcard'] = {main['name']: anchored(there[main['name']]['clock'], main)}
+        positions['lock_sideclock'] = {s['name']: anchored(there[s['name']]['clock'], s) for s in others}
+        positions['lock_mediacard'] = {main['name']: anchored(there[main['name']]['media'], main)}
+        if 'lock_auth' in lock:
+            positions['lock_auth'], positions['lock_notifications'] = {}, {}
+            for s in all_screens:
+                if a.login and s is main:
+                    x, y, *_ = placed(float(a.login[0]), float(a.login[1]), 0, 0)
+                else:
+                    x, y, w, h = signing(s, full[s['name']], [there[s['name']][c] for c in ('clock', 'media') if c in there[s['name']]], edges(settings, s))
+                    x, y = x + w // 2, y + h // 2
+                # By their middles, as each style has its own size; notifications below it, or above it where that is too low.
+                across = {'x': x - s['w'] / 2, 'anchorX': 'center'}
+                positions['lock_auth'][s['name']] = {**across, 'y': y - s['h'] / 2, 'anchorY': 'center'}
+                positions['lock_notifications'][s['name']] = {**across, **({'y': y + 90} if y < 0.75 * s['h'] else {'y': s['h'] - y + 60, 'anchorY': 'end'})}
+            lock['lock_auth'].setdefault('config', {}).update(style=a.login[2] if a.login and len(a.login) > 2 else 'expressive', syncPositionAcrossScreens=False)
+            lock.get('lock_notifications', {}).setdefault('config', {})['syncPositionAcrossScreens'] = False
+    if a.print:
+        return print(json.dumps({'settings': {k: settings.get(k) or [] for k in ('desktopWidgetInstances', 'lockScreenWidgetInstances')},
+                                 'session': {'desktopWidgetInstancePositions': positions}}))
+    # A full bar on the main screen, a simpler one on the others.
+    bars = {b['id']: b for b in settings.get('barConfigs') or []}
+    if 'sides' in bars:
+        bars['default']['screenPreferences'] = [{'name': main['name'], 'model': main['model']}]
+        bars['sides'].update(enabled=bool(others), screenPreferences=[{'name': s['name'], 'model': s['model']} for s in others])
+
+    # Dux writes these files when it quits, so they can only be changed while it is stopped.
+    subprocess.run(['systemctl', '--user', 'stop', 'dms'], check=True)
+    try:
+        for path, data in ((SETTINGS, settings), (PLUGINS, plugins), (SESSION, session)):
+            save(path, data)
+    finally:
+        subprocess.run(['systemctl', '--user', 'start', 'dms'], check=True)
+    print(f'Layout {a.name}:', ', '.join(places))
+
+main()

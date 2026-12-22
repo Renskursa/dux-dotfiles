@@ -1,0 +1,215 @@
+#!/usr/bin/env python3
+"""Themes: a wallpaper, light or dark, and how the clock and cards look and where they are.
+
+  dux-theme                 the themes there are
+  dux-theme NAME            switches to one (Super+F10 shows them all)
+  dux-theme --save TITLE    keeps the desktop as it is now
+  dux-theme --remove NAME   deletes it; one that came with this goes back to how it was
+
+What you change while a theme is on stays with that theme. A desktop without a theme is kept as "Last desktop".
+Each theme is a folder in ~/.local/share/dux-themes: theme.json says how to make it, state.json how you left it.
+
+One that comes with a "style", and each one you save, also has its own bar, dock, corners, font and colours. All others
+share what you have set in Dux. In theme.json:  "style": {"fixedRadius": 2, "bar": {"noBackground": true}, "dock": {"autoHide": true}}
+and, for colours that are not from the wallpaper, colors.json next to it, which is a colour theme for Dux.
+"""
+import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, time
+
+HOME = os.path.expanduser('~')
+THEMES = HOME + '/.local/share/dux-themes'
+SETTINGS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.local/state/dms/session.json'
+CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set }
+SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here while a theme with its own is on
+WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
+# Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
+LOOK = ('displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
+        'hideWhenIdle', 'showDate', 'showWeather', 'showOnOverlay', 'clickThrough', 'syncPositionAcrossScreens')
+PLACES = 'desktopWidgetInstancePositions'
+# What makes up a style, with what Dux starts from.
+STYLE = {'currentThemeName': 'purple', 'currentThemeCategory': 'generic', 'customThemeFile': '', 'radiusMode': 'scale', 'fixedRadius': 16,
+         'radiusStrength': 50, 'fontFamily': 'Google Sans Flex', 'fontScale': 1}
+BARS = {'barConfigs': ('bar', ('transparency', 'widgetTransparency', 'widgetStyle', 'squareCorners', 'noBackground', 'surfaceColor', 'surfaceCustomColor', 'borderEnabled',
+                               'borderColor', 'borderOpacity', 'borderThickness', 'spacing', 'innerPadding', 'bottomGap', 'barLengthMode', 'barLengthPercent')),
+        'dockConfigs': ('dock', ('autoHide', 'smartAutoHide', 'transparency', 'iconSize', 'itemSpacing', 'margin', 'indicatorStyle', 'magnification', 'borderEnabled', 'borderColor', 'borderOpacity', 'borderThickness'))}
+WALLPAPER = {'wallpaperPath': '', 'isLightMode': False, 'perMonitorWallpaper': False, 'monitorWallpapers': {},
+             'perModeWallpaper': False, 'wallpaperCyclingEnabled': False}
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def save(path, data):
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.new', 'w') as f:
+        json.dump(data, f, indent=1)
+    os.replace(path + '.new', path)
+
+def wallpaper(name):
+    return load(f'{THEMES}/{name}/state.json').get('session', {}).get('wallpaperPath') or f'{THEMES}/{name}/wallpaper.jpg'
+
+def names():
+    found = [os.path.basename(os.path.dirname(p)) for p in glob.glob(THEMES + '/*/theme.json')]
+    return sorted((n for n in found if not wallpaper(n).startswith('/') or os.path.exists(wallpaper(n))), key=lambda n: (shipped(n), title(n).lower()))
+
+def title(name):
+    return load(f'{THEMES}/{name}/theme.json').get('title', name)
+
+def shipped(name):
+    return 'layout' in load(f'{THEMES}/{name}/theme.json')
+
+def style(settings):
+    return {**{k: settings.get(k, v) for k, v in STYLE.items()},
+            **{key: {b['id']: {k: b[k] for k in looks if k in b} for b in settings.get(key) or []} for key, (_, looks) in BARS.items()}}
+
+def styled(name, shared):
+    """The shared style with what this theme changes in it, or None"""
+    own = load(f'{THEMES}/{name}/theme.json').get('style')
+    if own is None:
+        return None
+    result = {**shared, **{k: v for k, v in own.items() if k in STYLE}}
+    for key, (short, _) in BARS.items():
+        result[key] = {id: {**b, **own.get(short, {})} for id, b in shared[key].items()}
+    if os.path.exists(f'{THEMES}/{name}/colors.json'):
+        result.update(currentThemeName='custom', currentThemeCategory='custom', customThemeFile=f'{THEMES}/{name}/colors.json')
+    return result
+
+def desktop():
+    """What there is now, as far as it belongs to a theme"""
+    settings, session = load(SETTINGS), load(SESSION)
+    widgets = {key: [{'id': i['id'], 'widgetType': i['widgetType'], 'name': i.get('name', ''), 'enabled': i.get('enabled', True),
+                      'config': {k: v for k, v in i.get('config', {}).items() if k in LOOK}} for i in settings.get(key) or []] for key in WIDGETS}
+    ids = [i['id'] for key in WIDGETS for i in widgets[key]]
+    return {'settings': {**widgets, 'wallpaperFillMode': settings.get('wallpaperFillMode', 'Fill')},
+            'style': style(settings), 'session': {**{k: session.get(k, v) for k, v in WALLPAPER.items()}, PLACES: {k: v for k, v in session.get(PLACES, {}).items() if k in ids}}}
+
+def current():
+    now = desktop()['session']['wallpaperPath']
+    marked = load(CURRENT).get('name')
+    return next((n for n in [marked] + names() if n and now == wallpaper(n)), None)
+
+def leave():
+    """Keeps what was changed since the last switch"""
+    now, name = desktop(), current()
+    before = load(CURRENT)
+    if name and before.get('name') == name and before.get('state') == {k: v for k, v in now.items() if k in before.get('state', {})}:
+        return
+    if not os.path.exists(SHARED):
+        del now['style']
+    if not name:
+        name = 'last-desktop'
+        save(f'{THEMES}/{name}/theme.json', {'title': 'Last desktop'})
+        if os.path.exists(f'{THEMES}/{name}/preview.jpg'):
+            os.unlink(f'{THEMES}/{name}/preview.jpg')
+    save(f'{THEMES}/{name}/state.json', now)
+
+def use(name):
+    """Prints all that Dux has to set for a theme: { settings, session }"""
+    leave()
+    theme, state = load(f'{THEMES}/{name}/theme.json'), load(f'{THEMES}/{name}/state.json')
+    unlocked = state and not any(i['widgetType'] == 'loginCard' for i in state['settings'].get(WIDGETS[1], []))  # kept before themes had a lock screen
+    if not state or unlocked:
+        clock = next((i['config'] for i in state.get('settings', {}).get(WIDGETS[0], []) if i['widgetType'] == 'clockCard'), {})
+        options = shlex.split(theme['layout']) if 'layout' in theme else ['scene', '--clock', (clock.get('code') if clock.get('face') == 'custom' else clock.get('face')) or 'digits']
+        layout = json.loads(subprocess.run([HOME + '/.local/bin/dux-layout', *options, '--print', wallpaper(name)], capture_output=True, text=True, check=True).stdout)
+    if unlocked:
+        state['settings'][WIDGETS[1]] = layout['settings'][WIDGETS[1]]
+        state['session'][PLACES].update({id: p for id, p in layout['session'][PLACES].items() if id.startswith('lock_')})
+    if not state:
+        state = layout
+        state['settings']['wallpaperFillMode'] = 'Fill'
+        state['session'].update(WALLPAPER, wallpaperPath=wallpaper(name), isLightMode=theme['light'])
+        # Not about the wallpaper, and often on another screen: stays as it is.
+        state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if i['widgetType'] != 'gamingCard']
+        state['session'][PLACES].pop('dw_gamingcard_1', None)
+    settings = load(SETTINGS)
+    shared = load(SHARED) or style(settings)
+    own = state.pop('style', None) or styled(name, shared)
+    if own:
+        save(SHARED, shared)
+    elif os.path.exists(SHARED):
+        os.unlink(SHARED)
+    for key, value in (own or shared).items():
+        state['settings'][key] = [{**b, **value.get(b['id'], {})} for b in settings.get(key) or []] if key in BARS else value
+    for key in WIDGETS:
+        there = {i['id']: i for i in settings.get(key) or []}
+        for i in state['settings'].get(key, []):
+            own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
+            there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
+        state['settings'][key] = sorted(there.values(), key=lambda i: i['widgetType'] != 'loginCard')  # the first is on top
+    state['session'][PLACES] = {**load(SESSION).get(PLACES, {}), **state['session'][PLACES]}
+    print(json.dumps(state))
+
+def photograph(path):
+    """The empty desktop of the largest screen; it shows for a moment"""
+    def niri(*command):
+        return subprocess.run(['niri', 'msg', *command], capture_output=True, text=True).stdout
+    outputs = {n: o['logical'] for n, o in json.loads(niri('--json', 'outputs')).items() if o['logical']}
+    screen = max(outputs, key=lambda n: outputs[n]['width'] * outputs[n]['height'])
+    spaces = json.loads(niri('--json', 'workspaces'))
+    before = next(w['idx'] for w in spaces if w['output'] == screen and w['is_active'])
+    focused = next((w['output'] for w in spaces if w['is_focused']), screen)
+    niri('action', 'focus-monitor', screen)
+    niri('action', 'focus-workspace', str(max(w['idx'] for w in spaces if w['output'] == screen)))  # niri's last one is empty
+    try:
+        time.sleep(1)
+        subprocess.run(['grim', '-o', screen, '-s', str(1600 / outputs[screen]['width']), '-t', 'jpeg', '-q', '88', path + '.new'], check=True)
+        os.replace(path + '.new', path)
+    finally:
+        niri('action', 'focus-workspace', str(before))
+        niri('action', 'focus-monitor', focused)
+
+def keep(text):
+    name = re.sub(r'\W+', '-', text.lower()).strip('-') or sys.exit('It needs a name')
+    folder, state = f'{THEMES}/{name}', desktop()
+    if not shipped(name):
+        save(folder + '/theme.json', {'title': text.strip()})
+    if not os.path.exists(SHARED):
+        save(SHARED, state['style'])
+    save(folder + '/state.json', state)
+    save(CURRENT, {'name': name, 'state': state})
+    try:
+        photograph(folder + '/preview.jpg')
+    except (OSError, ValueError, StopIteration, subprocess.CalledProcessError):
+        pass  # the wallpaper does as a picture
+
+def remove(name):
+    if not shipped(name):
+        return shutil.rmtree(f'{THEMES}/{name}')
+    if os.path.exists(f'{THEMES}/{name}/state.json'):
+        os.unlink(f'{THEMES}/{name}/state.json')
+    if name == current():
+        save(CURRENT, {'name': name, 'state': desktop()})  # or its changes would be kept again on leaving
+
+def listed():
+    now = current()
+    return [{'name': n, 'title': title(n), 'current': n == now, 'shipped': shipped(n), 'wallpaper': wallpaper(n), 'changed': os.path.exists(f'{THEMES}/{n}/state.json'),
+             'picture': f'{THEMES}/{n}/preview.jpg' if os.path.exists(f'{THEMES}/{n}/preview.jpg') else wallpaper(n)} for n in names()]
+
+a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+a.add_argument('name', nargs='?')
+a.add_argument('--save', metavar='TITLE')
+a.add_argument('--remove', metavar='NAME')
+# For the picker, which is what sets things in Dux.
+for quiet in ('--use', '--used', '--list'):
+    a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet == '--list' else {}))
+a = a.parse_args()
+for name in (a.name, a.remove, a.use, a.used):
+    if name and name not in names():
+        sys.exit(f"There is no theme {name}, only {', '.join(names())}")
+if a.save:
+    keep(a.save)
+elif a.remove:
+    remove(a.remove)
+elif a.use:
+    use(a.use)
+elif a.used:
+    save(CURRENT, {'name': a.used, 'state': desktop()})
+elif a.name:
+    subprocess.run(['dms', 'ipc', 'call', 'themes', 'use', a.name], check=True)
+elif a.list:
+    print(json.dumps(listed()))
+else:
+    print('\n'.join(('* ' if t['current'] else '  ') + t['name'].ljust(20) + t['title'] for t in listed()))

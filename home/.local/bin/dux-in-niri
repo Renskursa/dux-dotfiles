@@ -1,0 +1,10 @@
+#!/bin/sh
+# Whether this is a niri session. Services ask it before they start, so nothing of this runs in other desktops.
+# The session's variables reach systemd a moment after it starts.
+for i in $(seq 50); do
+    e=$(systemctl --user show-environment)
+    d=$(echo "$e" | sed -n 's/^XDG_CURRENT_DESKTOP=//p')
+    [ -n "$d" ] && echo "$e" | grep -q '^WAYLAND_DISPLAY=' && { [ "$d" = niri ]; exit; }
+    sleep 0.2
+done
+exit 1

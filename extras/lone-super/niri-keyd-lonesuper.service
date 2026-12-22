@@ -1,0 +1,16 @@
+[Unit]
+Description=Tapping Super alone opens the launcher (niri only)
+# niri cannot bind a modifier alone, so keyd turns a tap on Super into Super+Z, which config.kdl binds to the launcher.
+# keyd works for the whole system; stopping this with niri gives other desktops their normal Super back.
+PartOf=niri.service
+After=niri.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+# keyd says yes before it has all keyboards, and then forgets it.
+ExecStart=/bin/sh -c 'sleep 2 && keyd bind "meta=overload(meta,macro(leftmeta+z))"'
+ExecStop=/usr/bin/keyd bind reset
+
+[Install]
+WantedBy=niri.service

@@ -1,0 +1,14 @@
+{
+    "id": "wallpaperScene",
+    "name": "Wallpaper Scene",
+    "description": "The wallpaper in layers: light that follows the music, depth that follows the mouse, and the weather outside",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./SceneDaemon.qml",
+    "icon": "landscape",
+    "settings": "./SceneSettings.qml",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read", "settings_write"]
+}

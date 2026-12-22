@@ -1,0 +1,13 @@
+{
+    "id": "videoFocus",
+    "name": "Video focus",
+    "description": "Does not let games fade, nor Spotify while it plays a video",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./VideoFocusDaemon.qml",
+    "icon": "movie",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read"]
+}

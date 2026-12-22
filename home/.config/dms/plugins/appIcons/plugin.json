@@ -1,0 +1,13 @@
+{
+    "id": "appIcons",
+    "name": "App icons",
+    "description": "The icon set Dux-Apps, only inside Dux",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./AppIconsDaemon.qml",
+    "icon": "apps",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read"]
+}

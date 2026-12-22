@@ -1,0 +1,12 @@
+[Unit]
+Description=The wallpaper's colours for window effects, Files, Discord, Spotify and browsers
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+
+[Service]
+ExecCondition=%h/.local/bin/dux-in-niri
+ExecStart=%h/.local/bin/dux-colors watch
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

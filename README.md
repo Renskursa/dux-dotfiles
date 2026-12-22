@@ -1,0 +1,113 @@
+# Dux dotfiles
+
+A [niri](https://github.com/niri-wm/niri) desktop with [Dux](https://duxlabs.dev) where the clock and cards stand behind
+whoever is in your wallpaper, and the weather outside falls in it.
+
+![](gallery/moving.webp)
+
+## Install
+
+Needs Arch or a relative, niri, and Dux 2.2 or later.
+
+```sh
+git clone https://github.com/Renskursa/dux-dotfiles ~/.dux-dotfiles
+~/.dux-dotfiles/install.sh
+```
+
+Keep the folder, because your files become links into it. Other desktops are not touched.
+
+| | |
+|---|---|
+| `git pull && ./install.sh update` | update; your settings stay |
+| `./install.sh undo` | remove it and put your old files back |
+
+## Use
+
+Super+F10 opens the themes. Choose with the arrow keys or the mouse, Enter switches, S saves your own desktop as one. C opens
+switches for its effects: light, depth, each kind of weather and the parts of its clock. Changes stay with the theme you make them in.
+
+![](gallery/themes.webp)
+
+Right click the desktop to move cards or change their settings. For a clock of your own, set its look to "Custom code".
+
+| | |
+|---|---|
+| `dux-theme fox` | switch to a theme; without a name it lists them |
+| `dux-layout scene` | place everything to suit your screen and wallpaper; also `split` and `minimal` |
+| `--clock` | `digits`, `stacked`, `day`, `dots`, `hands`, `words`, or a file in `~/.config/dms/clocks` such as `Orbit` |
+| `--at 0.1,0.1,0.8,0.4` | where the clock goes: left, top, width, height in parts of the picture |
+| `--login 0.2,0.8,ring` | the password on the lock screen: where its middle goes, and `pill`, `expressive`, `dots`, `ring` or `minimal` |
+| `--media` | `tall`, `wide`, `strip` |
+| `--drawn NAME` | cards drawn by your own code in `~/.config/dms/looks/NAME` |
+| `--cards` | any of `clock,media,discord,games,ai,servers,gaming` |
+| `dms ipc call scene set weather off` | for every wallpaper; also `light`, `depth`, `behind`, `motion`, `rain`, `snow`, `fog`, `lightning`, `dust`, `clouds` |
+| `dms ipc call scene preview snow` | try a kind of weather; `all` shows every one, `off` stops |
+| `dux-depth --flat` | keep the cards in front with this wallpaper |
+| `dux-check --print` | see whether a Dux update broke a card |
+
+<table>
+<tr>
+<td width="33%"><img src="home/.local/share/dux-themes/lighthouse/preview.jpg" alt="Lighthouse"><br>Lighthouse</td>
+<td width="33%"><img src="home/.local/share/dux-themes/fox/preview.jpg" alt="Fox"><br>Fox</td>
+<td width="33%"><img src="home/.local/share/dux-themes/space/preview.jpg" alt="Spacewalk"><br>Spacewalk</td>
+</tr>
+<tr>
+<td width="33%"><img src="home/.local/share/dux-themes/snow/preview.jpg" alt="First Snow"><br>First Snow</td>
+<td width="33%"><img src="home/.local/share/dux-themes/wanderer/preview.jpg" alt="Above the Fog"><br>Above the Fog</td>
+<td width="33%"><img src="home/.local/share/dux-themes/arctic/preview.jpg" alt="Arctic Fox"><br>Arctic Fox</td>
+</tr>
+<tr>
+<td width="33%"><img src="home/.local/share/dux-themes/wave/preview.jpg" alt="Great Wave"><br>Great Wave</td>
+<td width="33%"><img src="home/.local/share/dux-themes/city/preview.jpg" alt="City Rain"><br>City Rain</td>
+<td width="33%"><img src="home/.local/share/dux-themes/flower/preview.jpg" alt="Asphodel"><br>Asphodel</td>
+</tr>
+<tr>
+<td width="33%"><img src="gallery/laptop.webp" alt="A laptop, with the bar at the side"><br>A laptop, with the bar at the side</td>
+<td width="33%"><img src="gallery/plain.webp" alt="Without a wallpaper"><br>Without a wallpaper</td>
+<td width="33%"><img src="gallery/lock.webp" alt="The lock screen"><br>The lock screen</td>
+</tr>
+</table>
+
+<img src="gallery/ultrawide.webp" width="76%"> <img src="gallery/upright.webp" width="18%">
+
+![Fog, snow and rain](gallery/weather.webp)
+
+## Your own wallpapers
+
+The included wallpapers work right away. For others, say yes when the installer asks about depth, or run
+`systemctl --user enable --now dux-depth`. It downloads about 7 GB once. Each new wallpaper then takes about half a minute
+on an NVIDIA card, or four minutes without one. AMD is untested.
+
+## Your own settings
+
+Monitors, keyboard and shortcuts go in `~/.config/niri/local.kdl`, which updates never touch.
+
+## Extras
+
+Each has its own `install.sh` in `extras/`:
+
+- `discord`: needed for the Discord card
+- `chromium`: Chromium, Chrome and Brave follow the wallpaper's colour
+- `smooth-focus`: niri with a smooth fade when the focus changes
+- `lone-super`: open the launcher by tapping Super
+
+## Change it
+
+| | |
+|---|---|
+| `home/.config/dms/plugins/` | one folder per card |
+| `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in the clock's settings; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
+| `~/.config/dms/looks/NAME/` | cards drawn by your own code: `mediaCard.qml`, `discordCard.qml` and so on, each an `Item` with `required property var card`; `loginCard.qml` draws the lock screen, where a line such as `// covers: clock media power` says what it replaces |
+| `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |
+| `home/.local/share/dux-themes/` | one folder per theme; `theme.json` says how it is laid out and can give it its own bar, dock, corners and colours: `dux-theme --help` |
+| `home/.local/bin/` | the commands above; each explains itself at the top |
+| `~/.local/share/icons/Dux-Apps/apps/` | icons that Dux shows in place of an app's own; the rest come from Tela |
+| `~/.config/dux-colors/` | programs you put here run with the new colours after every change |
+
+Restart Dux to see a change: `systemctl --user restart dms`.
+
+## Licence
+
+GPL-3.0-or-later. The pictures are public domain or CC0, from Wikimedia Commons. The cursor is made from
+[Bibata](https://github.com/ful1e5/Bibata_Cursor), the app icons are [Tela](https://github.com/vinceliuice/Tela-icon-theme).
+Not included, but used with this setup: [Drew Nieve, Rest in piece](https://www.reddit.com/r/runescape/comments/1b0fabq/drew_nieve_rest_in_piece/) by RHAS, all rights theirs.

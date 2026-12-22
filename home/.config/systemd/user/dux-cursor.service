@@ -1,0 +1,12 @@
+[Unit]
+Description=Mouse cursor in the wallpaper's accent colour
+PartOf=graphical-session.target
+After=graphical-session.target dms.service
+
+[Service]
+ExecCondition=%h/.local/bin/dux-in-niri
+ExecStart=%h/.local/bin/dux-cursor watch
+Restart=on-failure
+
+[Install]
+WantedBy=graphical-session.target

@@ -1,0 +1,181 @@
+#!/usr/bin/env python3
+"""Carries Dux's wallpaper colours to what Dux itself does not reach.
+
+  dux-colors          once
+  dux-colors watch    keep following (dux-colors.service runs this, in niri only)
+
+  niri's window effect    ~/.config/niri/window-effects.kdl
+  Files (glass)           ~/.config/gtk-4.0/dux-glass.css, read through a link that only exists while Dux runs
+  Discord                 with Vesktop or Vencord: refreshes the theme Dux writes, through one line in Quick CSS
+  Spotify                 ~/.config/spicetify/Themes/Dux; shows after Spotify's next start
+  Chromium, Chrome, Brave after extras/chromium/install.sh
+  anything else           every program in ~/.config/dux-colors/ is run with the file of colours after a change
+
+  dux-colors spotify      patches Spotify (needs spicetify). Once, and again after every Spotify update; close Spotify first.
+"""
+import json, os, re, shutil, signal, subprocess, sys, zlib
+
+HOME = os.path.expanduser('~')
+HERE = HOME + '/.local/share/dux-colors'
+COLORS = HOME + '/.cache/dms/dms-colors.json'
+
+SPOTIFY = next((p for p in ('/opt/spotify', '/usr/share/spotify', HOME + '/.local/share/spotify-launcher/install/usr/share/spotify') if os.path.isdir(p)), '/opt/spotify')
+SPICETIFY = shutil.which('spicetify') or HERE + '/spicetify-cli/spicetify'
+SPICETIFY_THEME = HOME + '/.config/spicetify/Themes/Dux'
+DISCORDS = (HOME + '/.config/vesktop', HOME + '/.config/Vencord')
+THEME = '/themes/dank-discord.css'
+BROWSERS = [f'/etc/{b}/policies/managed/dux.json' for b in ('chromium', 'opt/chrome', 'brave')]
+
+def write(path, text):
+    """Only touches the file when something changed. Returns whether it did."""
+    try:
+        with open(path) as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.new', 'w') as f:
+        f.write(text)
+    os.replace(path + '.new', path)
+    return True
+
+def palette(mode=None):
+    with open(COLORS) as f:
+        data = json.load(f)
+    return data['colors'][mode or data.get('mode', 'dark')]
+
+def window_effect(c):
+    with open(HERE + '/dissolve.glsl') as f:
+        shader = f.read()
+    r, g, b = (int(c['primary'][i:i + 2], 16) / 255 for i in (1, 3, 5))
+    shader = shader.replace('ACCENT', f'{r:.3f}, {g:.3f}, {b:.3f}').rstrip()
+    def block(name, function, gone, ms):
+        return (f'    {name} {{\n        duration-ms {ms}\n        curve "linear"\n        custom-shader r"\n{shader}\n\n'
+                f'vec4 {function}(vec3 coords_geo, vec3 size_geo) {{\n    return dux_dissolve(coords_geo, size_geo, {gone});\n}}\n"\n    }}\n')
+    write(HOME + '/.config/niri/window-effects.kdl',
+          '// Written by dux-colors from ~/.local/share/dux-colors/dissolve.glsl. Remove its include line in config.kdl to turn it off.\nanimations {\n'
+          + block('window-open', 'open_color', '1.0 - niri_clamped_progress', 260)
+          + block('window-close', 'close_color', 'niri_clamped_progress', 280) + '}\n')
+
+# These apps stay dark in a light theme, or their own pale text would end up on a pale background.
+
+def files_glass(_):
+    # Files follows the system's setting, which a theme leaves alone.
+    system = subprocess.run(['gsettings', 'get', 'org.gnome.desktop.interface', 'color-scheme'], capture_output=True, text=True).stdout
+    c = palette('dark' if 'dark' in system else 'light')
+    with open(HERE + '/files-glass.css') as f:
+        css = f.read()
+    for word, role in (('SURFACE', 'surface_container'), ('RAISED', 'surface_container_high'), ('ONACCENT', 'on_primary'), ('ACCENT', 'primary')):
+        css = css.replace(word, c[role])
+    write(HOME + '/.config/gtk-4.0/dux-glass.css', css)
+
+def terminal(c):
+    # A bright wallpaper shining through would wash out grey text.
+    text = '' if c == palette('dark') else 'background-opacity = 0.92\n'
+    if write(HOME + '/.config/ghostty/dux-light.conf', text):
+        subprocess.run(['busctl', '--user', '--auto-start=no', 'call', 'com.mitchellh.ghostty', '/com/mitchellh/ghostty',
+                        'org.gtk.Actions', 'Activate', 'sava{sv}', 'reload-config', '0', '0'], capture_output=True, timeout=10)
+
+def discord(c):
+    """Dux writes the theme. Discord only reads it again when the address in Quick CSS changes."""
+    dark = palette('dark')
+    darker = {} if c == dark else {v.lower(): dark[k] for k, v in reversed(palette('light').items())}
+    for app in DISCORDS:
+        if os.path.exists(app + THEME) and os.path.isdir(app + '/settings'):
+            refresh(app, darker)
+
+def refresh(app, darker):
+    with open(app + THEME) as f:
+        css = re.sub(r'#[0-9a-fA-F]{6}\b', lambda m: darker.get(m[0].lower(), m[0]), f.read())
+    write(app + '/themes/dux.css', css)
+    version = zlib.crc32(css.encode())
+    path = app + '/settings/quickCss.css'
+    line = f'@import url("vencord:///themes/dux.css?v={version}"); /* kept by dux-colors; your own CSS goes below */'
+    old = ''
+    if os.path.exists(path):
+        with open(path) as f:
+            old = f.read()
+    kept = re.sub(r'^@import url\("vencord:///themes/(dank-discord|dux)\.css.*\n?', '', old, flags=re.M)
+    new = line + '\n' + kept
+    if new != old:
+        # In place: Discord watches this very file, a new one under the same name would go unnoticed.
+        with open(path, 'w') as f:
+            f.write(new)
+
+def browser(c):
+    """Browsers notice the change themselves. The folder is not ours, so the file is written in place."""
+    for path in BROWSERS:
+        if os.access(path, os.W_OK):
+            with open(path, 'w') as f:
+                json.dump({'BrowserThemeColor': c['surface_container']} if c else {}, f)
+
+def others(c):
+    folder = HOME + '/.config/dux-colors'
+    for name in sorted(os.listdir(folder)) if os.path.isdir(folder) else []:
+        if os.access(f'{folder}/{name}', os.X_OK):
+            subprocess.run([f'{folder}/{name}', COLORS], timeout=30)
+
+def spotify(_):
+    if not os.path.exists(SPICETIFY):
+        return
+    c = palette('dark')
+    colours = {
+        'text': c['on_surface'], 'subtext': c['on_surface_variant'], 'main': c['surface'], 'main-elevated': c['surface_container'],
+        'highlight': c['surface_container_high'], 'highlight-elevated': c['surface_container_highest'], 'sidebar': c['surface_container_low'],
+        'player': c['surface'], 'card': c['surface_container'], 'shadow': '#000000', 'selected-row': c['on_surface_variant'],
+        'button': c['primary'], 'button-active': c['primary'], 'button-disabled': c['outline_variant'], 'tab-active': c['surface_container_high'],
+        'notification': c['primary_container'], 'notification-error': c['error_container'], 'misc': c['surface_container_highest']}
+    write(SPICETIFY_THEME + '/user.css', '')
+    changed = write(SPICETIFY_THEME + '/color.ini', '[dux]\n' + ''.join(f'{k} = {v.lstrip("#")}\n' for k, v in colours.items()))
+    if changed and os.path.exists(SPOTIFY + '/Apps/xpui/colors.css') and not os.path.exists(SPOTIFY + '/Apps/xpui.spa'):
+        spicetify('refresh')
+
+def spicetify(*args):
+    # -n: never restart Spotify.
+    done = subprocess.run([SPICETIFY, '-n', *args], capture_output=True, text=True, timeout=120)
+    if done.returncode:
+        print(done.stdout[-600:], done.stderr[-600:], file=sys.stderr)
+        done.check_returncode()
+
+def patch_spotify():
+    if not os.path.exists(SPICETIFY):
+        sys.exit('Install spicetify-cli first.')
+    if subprocess.run(['pgrep', '-x', 'spotify'], stdout=subprocess.DEVNULL).returncode == 0:
+        sys.exit('Close Spotify first.')
+    spotify(palette())
+    spicetify('config', 'spotify_path', SPOTIFY, 'current_theme', 'Dux', 'color_scheme', 'dux')
+    spicetify('backup', 'apply')
+    print('Spotify is patched.')
+
+PARTS = (window_effect, files_glass, terminal, discord, spotify, browser, others)
+
+def follow():
+    try:
+        c = palette()
+    except (OSError, ValueError, KeyError) as e:
+        print('No colours to follow yet:', repr(e), file=sys.stderr, flush=True)
+        return
+    for part in PARTS:
+        try:
+            part(c)
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as e:
+            print(f'{part.__name__}: keeping what is there:', repr(e), file=sys.stderr, flush=True)
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['spotify']:
+        sys.exit(patch_spotify())
+    follow()
+    if sys.argv[1:] == ['watch']:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit())
+        # Discord's theme arrives after the colours, so its folder is watched as well.
+        wanted = (COLORS, *(app + THEME for app in DISCORDS))
+        folders = [os.path.dirname(f) for f in wanted if os.path.isdir(os.path.dirname(f))]
+        watcher = subprocess.Popen(['inotifywait', '-mq', '-e', 'close_write,moved_to', '--format', '%w%f', *folders], stdout=subprocess.PIPE, text=True)
+        try:
+            for line in watcher.stdout:
+                if line.strip() in wanted:
+                    follow()
+        finally:
+            watcher.terminate()
+            browser(None)  # other desktops have their own colours

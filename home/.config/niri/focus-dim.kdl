@@ -1,0 +1,19 @@
+// Windows without focus fade a little into the blurred wallpaper, instead of an outline around the focused one.
+// Higher opacity = less fading. Games and videos are left alone (videos in Spotify by the videoFocus plugin). niri switches this at once; extras/smooth-focus makes
+// it glide.
+window-rule {
+    match is-focused=false
+    exclude app-id=r#"^(mpv|vlc|gamescope|steam_app_.*|.*\.exe|Minecraft.*|.*[Jj]ellyfin.*)$"#
+    exclude title=r#"(YouTube|Twitch|Netflix|Jellyfin|Disney\+|Prime Video|Picture.in.[Pp]icture)"#
+    opacity 0.80
+}
+// The blur stays on for all of them, so it does not switch off halfway through the fade.
+window-rule {
+    exclude app-id=r#"^(mpv|vlc|gamescope|steam_app_.*|.*\.exe|Minecraft.*|.*[Jj]ellyfin.*)$"#
+    background-effect { blur true; }
+}
+
+layout {
+    focus-ring { off; }
+    border { off; }
+}

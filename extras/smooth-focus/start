@@ -1,0 +1,18 @@
+#!/bin/sh
+# Starts niri for the session (see ~/.config/systemd/user/niri.service.d/smooth.conf): the build with the smooth
+# focus fade when it fits, and the normal niri whenever anything about it is off.
+here=$HOME/.local/lib/niri-smooth
+trying=$HOME/.local/state/niri-smooth-trying
+normal() {
+    echo "niri-smooth: $1, starting the normal niri"
+    exec /usr/bin/niri --session
+}
+[ -x "$here/niri" ] || normal "no build"
+# Built from one niri version. After an update the normal one is newer and Dux may rely on that.
+[ "$(cat "$here/for-version")" = "$(pacman -Q niri 2>/dev/null)" ] || normal "niri was updated"
+# Still there from last time: it did not even live for 20 seconds.
+[ -e "$trying" ] && { rm -f "$trying"; normal "it stopped right away last time"; }
+timeout 10 "$here/niri" validate > /dev/null 2>&1 || normal "it does not run or rejects the config"
+mkdir -p "${trying%/*}"; : > "$trying"
+(sleep 20; rm -f "$trying") &
+exec "$here/niri" --session

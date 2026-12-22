@@ -1,0 +1,90 @@
+diff --git a/src/layout/tile.rs b/src/layout/tile.rs
+index 86c7ebad..4762f380 100644
+--- a/src/layout/tile.rs
++++ b/src/layout/tile.rs
+@@ -96,6 +96,12 @@ pub struct Tile<W: LayoutElement> {
+     /// The animation of the tile's opacity.
+     pub(super) alpha_animation: Option<AlphaAnimation>,
+ 
++    /// Opacity from the window rules that the tile shows, or is animating to.
++    rule_opacity: f64,
++
++    /// The animation between two opacities from the window rules.
++    rule_opacity_animation: Option<Animation>,
++
+     /// Offset during the initial interactive move rubberband.
+     pub(super) interactive_move_offset: Point<f64, Logical>,
+ 
+@@ -187,6 +193,7 @@ impl<W: LayoutElement> Tile<W> {
+         let focus_ring_config = options.layout.focus_ring.merged_with(&rules.focus_ring);
+         let shadow_config = options.layout.shadow.merged_with(&rules.shadow);
+         let sizing_mode = window.sizing_mode();
++        let rule_opacity = f64::from(rules.opacity.unwrap_or(1.).clamp(0., 1.));
+ 
+         Self {
+             window,
+@@ -205,6 +212,8 @@ impl<W: LayoutElement> Tile<W> {
+             move_x_animation: None,
+             move_y_animation: None,
+             alpha_animation: None,
++            rule_opacity,
++            rule_opacity_animation: None,
+             interactive_move_offset: Point::from((0., 0.)),
+             unmap_snapshot: None,
+             rounded_corner_damage: Default::default(),
+@@ -439,6 +448,35 @@ impl<W: LayoutElement> Tile<W> {
+                 self.alpha_animation = None;
+             }
+         }
++
++        let opacity = f64::from(self.window.rules().opacity.unwrap_or(1.).clamp(0., 1.));
++        if opacity != self.rule_opacity {
++            let from = self
++                .rule_opacity_animation
++                .as_ref()
++                .map_or(self.rule_opacity, |anim| anim.clamped_value());
++            self.rule_opacity = opacity;
++            self.rule_opacity_animation = Some(Animation::new(
++                self.clock.clone(),
++                from,
++                opacity,
++                0.,
++                niri_config::Animation {
++                    off: false,
++                    kind: niri_config::animations::Kind::Easing(
++                        niri_config::animations::EasingParams {
++                            duration_ms: 220,
++                            curve: niri_config::animations::Curve::EaseOutCubic,
++                        },
++                    ),
++                },
++            ));
++        }
++        if let Some(anim) = &self.rule_opacity_animation {
++            if anim.is_done() {
++                self.rule_opacity_animation = None;
++            }
++        }
+     }
+ 
+     pub fn are_animations_ongoing(&self) -> bool {
+@@ -450,6 +488,7 @@ impl<W: LayoutElement> Tile<W> {
+             || self.resize_animation.is_some()
+             || self.move_x_animation.is_some()
+             || self.move_y_animation.is_some()
++            || self.rule_opacity_animation.is_some()
+             || self
+                 .alpha_animation
+                 .as_ref()
+@@ -1038,7 +1077,10 @@ impl<W: LayoutElement> Tile<W> {
+         let win_alpha = if self.window.is_ignoring_opacity_window_rule() {
+             1.
+         } else {
+-            let alpha = self.window.rules().opacity.unwrap_or(1.).clamp(0., 1.);
++            let alpha = self
++                .rule_opacity_animation
++                .as_ref()
++                .map_or(self.rule_opacity, |anim| anim.clamped_value()) as f32;
+ 
+             // Interpolate towards alpha = 1. at fullscreen.
+             let p = fullscreen_progress as f32;

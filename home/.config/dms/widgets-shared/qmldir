@@ -1,0 +1,17 @@
+singleton Scene Scene.qml
+singleton Niri Niri.qml
+singleton Game Game.qml
+singleton BarItems BarItems.qml
+Behind Behind.qml
+GlassCard GlassCard.qml
+GlassSettings GlassSettings.qml
+Look Look.qml
+CardBase CardBase.qml
+CardTitle CardTitle.qml
+Icon Icon.qml
+Label Label.qml
+ScreenScene ScreenScene.qml
+Subjects Subjects.qml
+singleton Place Place.qml
+Living Living.qml
+Specks Specks.qml
