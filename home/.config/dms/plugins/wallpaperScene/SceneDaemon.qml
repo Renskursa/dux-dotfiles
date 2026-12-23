@@ -124,13 +124,14 @@ Item {
 
                 Layer { id: wall; visible: !own.ready; source: window.scene?.inLayers ? window.scene.file("wall.jpg") : "" }
                 Own { id: own; scene: window.scene; part: "back" }
-                Layer { source: window.scene?.lit ? window.scene.file("light.jpg") : ""; opacity: window.scene?.glow ?? 0 }
+                // One that draws itself also draws the light on it.
+                Layer { visible: !own.ready; source: window.scene?.lit ? window.scene.file("light.jpg") : ""; opacity: window.scene?.glow ?? 0 }
 
                 Beam { anchors.fill: parent; scene: window.scene }
                 Sky {}
 
                 Subjects { id: front; part: "front"; scene: window.scene?.inLayers ? window.scene : null }
-                Subjects { light: true; scene: window.scene?.lit ? window.scene : null; opacity: window.scene?.glow ?? 0 }
+                Subjects { visible: !own.ready; light: true; scene: window.scene?.lit ? window.scene : null; opacity: window.scene?.glow ?? 0 }
 
                 Loader {
                     active: (window.scene?.dusty ?? false) && !window.scene.info.own
