@@ -4,15 +4,17 @@ import qs.Common
 import qs.Services
 import "../../plugins/discordCard/Markup.js" as Markup
 import "../../widgets-shared"
+import "Fit.js" as Fit
 
 // The chat box of Old School RuneScape. The buttons under it do something close to what they say.
+// size: 519, 165
 Item {
     id: root
     required property var card
     readonly property bool wantsKeys: card.composer.canSend && !card.composer.releasing && line.visible && (over.hovered || input.activeFocus)
 
     readonly property real dpr: card.panel?.devicePixelRatio ?? 1
-    readonly property real dot: Math.max(1, Math.floor(width / 519 * dpr + 0.02)) / dpr
+    readonly property real dot: Fit.dot(width, height, 519, 165, dpr)
     Fonts {}
     // Names in fancy letters, as plain ones: the font has no others.
     function plain(name: string): string { return Markup.esc((name ?? "").normalize("NFKC")); }
@@ -25,6 +27,10 @@ Item {
         anchors { left: parent.left; bottom: parent.bottom }
         transformOrigin: Item.BottomLeft
         scale: root.dot
+        // Smaller than the screen's pixels it is drawn in full first, or lines would go missing.
+        layer.enabled: root.dot * root.dpr < 1
+        layer.smooth: true
+        layer.mipmap: true
         readonly property int paper: height - 23
 
         Item {

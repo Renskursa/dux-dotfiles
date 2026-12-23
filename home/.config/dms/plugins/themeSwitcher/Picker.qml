@@ -165,6 +165,8 @@ PanelWindow {
             Label {
                 anchors.centerIn: parent
                 visible: !root.naming
+                width: Math.min(implicitWidth, stage.width - 48)
+                elide: Text.ElideRight
                 text: root.chosen?.title ?? ""
                 font.pixelSize: Theme.fontSizeXLarge * 2
                 font.variableAxes: ({ "wght": 700, "wdth": 25, "ROND": 100, "GRAD": 100 })
@@ -172,7 +174,7 @@ PanelWindow {
             Rectangle {
                 anchors.centerIn: parent
                 visible: root.naming
-                width: 420
+                width: Math.min(420, stage.width - 48)
                 height: parent.height
                 radius: height / 2
                 color: Theme.surfaceContainerHigh
@@ -204,6 +206,8 @@ PanelWindow {
         Row {
             anchors { top: heading.bottom; topMargin: Theme.spacingM; horizontalCenter: parent.horizontalCenter }
             spacing: Theme.spacingS
+            scale: Math.min(1, (stage.width - 32) / Math.max(1, width))
+            transformOrigin: Item.Top
 
             Pill {
                 visible: !root.naming

@@ -34,12 +34,16 @@ Item {
         visible: root.front && root.clock.has("time")
         x: parent.width * 0.03
         anchors.bottom: parent.bottom
+        width: parent.width * 0.94
         Text {
+            width: parent.width
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
             text: root.clock.hours + ":" + root.clock.minutes
             color: root.clock.text
             font { family: Theme.fontFamily; pixelSize: root.height * 0.2; weight: Font.DemiBold }
             renderType: Text.NativeRendering
         }
-        Text { text: root.clock.below; color: root.clock.text; font { family: Theme.fontFamily; pixelSize: root.height * 0.055; weight: Font.Medium } }
+        Text { width: parent.width; fontSizeMode: Text.HorizontalFit; minimumPixelSize: 8; text: root.clock.below; color: root.clock.text; font { family: Theme.fontFamily; pixelSize: root.height * 0.055; weight: Font.Medium } }
     }
 }

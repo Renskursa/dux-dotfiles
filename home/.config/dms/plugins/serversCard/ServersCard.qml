@@ -70,46 +70,52 @@ CardBase {
     }
 
     Column {
+        id: rows
+        // Lower rows for many servers, and only as many as there is room for.
+        readonly property real room: root.height - 2 * root.padding - title.height - Theme.spacingS
+        readonly property int count: Math.min(root.servers?.length ?? 0, Math.max(1, Math.floor((room + spacing) / (22 + spacing))))
+        readonly property real each: Math.min(54, (room + spacing) / Math.max(1, count) - spacing)
         anchors { top: title.bottom; topMargin: Theme.spacingS; left: parent.left; right: parent.right }
         spacing: 2
 
         Repeater {
-            model: root.servers ?? []
+            model: (root.servers ?? []).slice(0, rows.count)
 
             Rectangle {
                 id: row
                 required property var modelData
                 readonly property bool up: modelData.up === true
                 width: parent.width
-                height: 54
+                height: rows.each
+                readonly property bool roomy: height >= 42 // for a second line
                 radius: Theme.cornerRadiusM
                 color: area.containsMouse ? Theme.surfaceHover : "transparent"
 
                 Rectangle {
                     id: badge
-                    width: 34
-                    height: 34
-                    radius: 17
+                    width: Math.min(34, row.height - 2)
+                    height: width
+                    radius: width / 2
                     x: 2
                     anchors.verticalCenter: parent.verticalCenter
                     color: row.modelData.online > 0 ? root.glass.accent : Theme.withAlpha(root.glass.accent, row.up ? 0.18 : 0.08)
                     Icon {
                         anchors.centerIn: parent
                         name: row.modelData.icon
-                        size: 20
+                        size: Math.round(badge.width * 0.59)
                         color: row.modelData.online > 0 ? root.glass.readableOn(root.glass.accent) : Theme.withAlpha(root.glass.accent, row.up ? 1 : 0.5)
                     }
                     Rectangle {
                         anchors { right: parent.right; bottom: parent.bottom }
-                        width: 10
-                        height: 10
-                        radius: 5
+                        width: Math.round(badge.width * 0.3)
+                        height: width
+                        radius: width / 2
                         color: row.up ? Theme.success : row.modelData.up === false ? Theme.error : Theme.surfaceTextMedium
                     }
                 }
                 Label {
                     id: name
-                    anchors { left: badge.right; leftMargin: Theme.spacingS; right: parent.right; top: parent.top; topMargin: 9 }
+                    anchors { left: badge.right; leftMargin: Theme.spacingS; right: parent.right; top: parent.top; topMargin: row.roomy ? (row.height - 36) / 2 : (row.height - height) / 2 }
                     text: row.modelData.name
                     color: Theme.surfaceText
                     font.pixelSize: Theme.fontSizeMedium
@@ -118,6 +124,7 @@ CardBase {
                 }
                 Label {
                     anchors { left: name.left; right: parent.right; rightMargin: 4; top: name.bottom }
+                    visible: row.roomy
                     textFormat: Text.PlainText
                     text: {
                         const s = row.modelData;

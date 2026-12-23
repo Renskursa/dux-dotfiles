@@ -21,6 +21,10 @@ Item {
     }
     Text {
         anchors { top: day.bottom; horizontalCenter: parent.horizontalCenter }
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
         text: [root.clock.hours + ":" + root.clock.minutes, root.clock.below].filter(Boolean).join("   ")
         color: root.clock.text
         font { family: Theme.fontFamily; pixelSize: root.height * 0.13; weight: Font.Medium; letterSpacing: root.height * 0.012 }

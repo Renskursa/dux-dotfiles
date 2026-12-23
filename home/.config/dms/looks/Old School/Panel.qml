@@ -1,4 +1,5 @@
 import QtQuick
+import "Fit.js" as Fit
 
 // A card that is one of the game's windows: what is in it goes by that picture's pixels.
 Item {
@@ -11,6 +12,6 @@ Item {
     Pic {
         id: window
         transformOrigin: Item.TopLeft
-        scale: Math.max(1, Math.floor(Math.min(root.width / implicitWidth, root.height / implicitHeight) * root.dpr + 0.02)) / root.dpr
+        scale: implicitWidth > 0 ? Fit.dot(root.width, root.height, implicitWidth, implicitHeight, root.dpr) : 1
     }
 }

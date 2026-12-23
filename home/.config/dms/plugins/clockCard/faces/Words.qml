@@ -31,6 +31,9 @@ Item {
             }
         }
         Text {
+            width: root.width
+            fontSizeMode: Text.HorizontalFit
+            minimumPixelSize: 8
             text: root.clock.below
             color: root.clock.text
             font { family: Theme.fontFamily; pixelSize: root.height * 0.09; weight: Font.Medium }

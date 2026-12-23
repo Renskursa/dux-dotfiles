@@ -63,6 +63,10 @@ Item {
     }
     Text {
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
         text: root.clock.below
         color: root.clock.text
         font { family: Theme.fontFamily; pixelSize: root.height * 0.075; weight: Font.Medium }

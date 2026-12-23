@@ -30,6 +30,10 @@ Item {
     Text {
         x: root.before - hours.width + root.size * 0.05
         y: root.height / 2 + root.size * 0.42
+        // Up to whoever is in between, not on behind them.
+        width: Math.max(1, root.middle.x - x)
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
         text: root.clock.below
         color: root.clock.text
         font { family: Theme.fontFamily; pixelSize: root.size * 0.085; weight: Font.Medium }

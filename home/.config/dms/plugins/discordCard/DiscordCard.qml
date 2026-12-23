@@ -696,7 +696,7 @@ DesktopPluginComponent {
                 width: bubble.maxWidth - Theme.spacingM * 2
                 spacing: Theme.spacingXXS
                 // The widest line decides the bubble's width.
-                readonly property real widest: Math.max(body.visible ? body.widest : 0, notice.visible ? Math.min(notice.implicitWidth, width) : 0, replyLine.visible ? Math.min(replyLine.implicitWidth, width) : 0, extras.implicitWidth)
+                readonly property real widest: Math.max(body.visible ? body.widest : 0, notice.visible ? Math.min(Math.ceil(noticeSize.advanceWidth) + 1, width) : 0, replyLine.visible ? Math.min(replyLine.implicitWidth, width) : 0, extras.implicitWidth)
 
                 StyledText {
                     id: replyLine
@@ -736,6 +736,8 @@ DesktopPluginComponent {
                     }
                 }
 
+                // Measured apart: what wrapped text says of its width depends on the width it has.
+                TextMetrics { id: noticeSize; font: notice.font; text: notice.text }
                 StyledText {
                     id: notice
                     width: parent.width

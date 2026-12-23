@@ -18,7 +18,7 @@ import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, time
 HOME = os.path.expanduser('~')
 THEMES = HOME + '/.local/share/dux-themes'
 SETTINGS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.local/state/dms/session.json'
-CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set }
+CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set, screens: { name: [width, height] } it was set for }
 SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here while a theme with its own is on
 WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
 # Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
@@ -50,6 +50,34 @@ def save(path, data):
     with open(path + '.new', 'w') as f:
         json.dump(data, f, indent=1)
     os.replace(path + '.new', path)
+
+# From ThemeDaemon.qml; without it, those that there were
+SCREENS = json.loads(os.environ.get('DUX_SCREENS') or 'null') or load(CURRENT).get('screens', {})
+
+def mark(name, state):
+    save(CURRENT, {'name': name, 'state': state, 'screens': SCREENS})
+
+def fitted(state):
+    """The places in it for the screens there are now, where those had another size"""
+    then = state.pop('screens', {})
+    for places in state['session'].get(PLACES, {}).values():
+        for screen, place in places.items():
+            if screen in then and screen in SCREENS:
+                for keys, old, new in zip((('x', 'width'), ('y', 'height')), then[screen], SCREENS[screen]):
+                    place.update({k: round(place[k] * new / old) for k in keys if k in place and old != new})
+    return state
+
+def resized():
+    then = load(CURRENT).get('screens', {})
+    return any(then[s] != SCREENS[s] for s in then if s in SCREENS)
+
+def fit():
+    """When a screen has another size than the theme was set for: as use(), with its name"""
+    if resized():
+        leave()
+        use(current() or 'last-desktop')
+    elif load(CURRENT).get('screens') != SCREENS:
+        save(CURRENT, {**load(CURRENT), 'screens': {**load(CURRENT).get('screens', {}), **SCREENS}})
 
 def wallpaper(name):
     return load(f'{THEMES}/{name}/state.json').get('session', {}).get('wallpaperPath') or f'{THEMES}/{name}/wallpaper.jpg'
@@ -107,12 +135,14 @@ def leave():
         save(f'{THEMES}/{name}/theme.json', {'title': 'Last desktop'})
         if os.path.exists(f'{THEMES}/{name}/preview.jpg'):
             os.unlink(f'{THEMES}/{name}/preview.jpg')
-    save(f'{THEMES}/{name}/state.json', now)
+    save(f'{THEMES}/{name}/state.json', {**now, 'screens': load(CURRENT).get('screens', SCREENS)})
 
 def use(name):
     """Prints all that Dux has to set for a theme: { settings, session }"""
     leave()
     theme, state = load(f'{THEMES}/{name}/theme.json'), load(f'{THEMES}/{name}/state.json')
+    if state:
+        fitted(state)
     unlocked = state and not any(i['widgetType'] == 'loginCard' for i in state['settings'].get(WIDGETS[1], []))  # kept before themes had a lock screen
     if not state or unlocked:
         clock = next((i['config'] for i in state.get('settings', {}).get(WIDGETS[0], []) if i['widgetType'] == 'clockCard'), {})
@@ -147,7 +177,7 @@ def use(name):
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
         state['settings'][key] = sorted(there.values(), key=lambda i: i['widgetType'] != 'loginCard')  # the first is on top
     state['session'][PLACES] = {**load(SESSION).get(PLACES, {}), **state['session'][PLACES]}
-    print(json.dumps(state))
+    print(json.dumps({**state, 'name': name}))
 
 def photograph(path):
     """The empty desktop of the largest screen; it shows for a moment"""
@@ -175,8 +205,8 @@ def keep(text):
         save(folder + '/theme.json', {'title': text.strip()})
     if not os.path.exists(SHARED):
         save(SHARED, state['style'])
-    save(folder + '/state.json', state)
-    save(CURRENT, {'name': name, 'state': state})
+    save(folder + '/state.json', {**state, 'screens': SCREENS})
+    mark(name, state)
     try:
         photograph(folder + '/preview.jpg')
     except (OSError, ValueError, StopIteration, subprocess.CalledProcessError):
@@ -188,7 +218,7 @@ def remove(name):
     if os.path.exists(f'{THEMES}/{name}/state.json'):
         os.unlink(f'{THEMES}/{name}/state.json')
     if name == current():
-        save(CURRENT, {'name': name, 'state': desktop()})  # or its changes would be kept again on leaving
+        mark(name, desktop())  # or its changes would be kept again on leaving
 
 def listed():
     now = current()
@@ -200,8 +230,8 @@ a.add_argument('name', nargs='?')
 a.add_argument('--save', metavar='TITLE')
 a.add_argument('--remove', metavar='NAME')
 # For the picker, which is what sets things in Dux.
-for quiet in ('--use', '--used', '--list'):
-    a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet == '--list' else {}))
+for quiet in ('--use', '--used', '--list', '--fit'):
+    a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit') else {}))
 a = a.parse_args()
 for name in (a.name, a.remove, a.use, a.used):
     if name and name not in names():
@@ -212,8 +242,10 @@ elif a.remove:
     remove(a.remove)
 elif a.use:
     use(a.use)
+elif a.fit:
+    fit()
 elif a.used:
-    save(CURRENT, {'name': a.used, 'state': desktop()})
+    mark(a.used, desktop())
 elif a.name:
     subprocess.run(['dms', 'ipc', 'call', 'themes', 'use', a.name], check=True)
 elif a.list:

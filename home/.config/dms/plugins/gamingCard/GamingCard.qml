@@ -171,6 +171,7 @@ CardBase {
         }
         Meter {
             icon: "speed"
+            visible: !fault.visible || root.height >= 210 // room for the error
             label: "Load"
             value: root.gpu ? root.gpu.load + "% · " + Math.round(root.gpu.watts) + " W" : "–"
             part: (root.gpu?.load ?? 0) / 100
@@ -195,6 +196,8 @@ CardBase {
             color: Theme.error
         }
         Label {
+            width: parent.width - 18 - parent.spacing
+            elide: Text.ElideRight
             text: root.fault
             color: Theme.error
             font.pixelSize: Theme.fontSizeSmall

@@ -4,9 +4,11 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "../../widgets-shared"
+import "Fit.js" as Fit
 
 // The side panel of Old School RuneScape. Three of its tabs are for looking at: the music player, the skills as what this
 // computer does, and an inventory of Steam games. The others open what they stand for.
+// size: 241, 335
 Item {
     id: root
     required property var card
@@ -14,7 +16,7 @@ Item {
     property string hint: ""
 
     readonly property real dpr: card.panel?.devicePixelRatio ?? 1
-    readonly property real dot: Math.max(1, Math.floor(Math.min(width / 241, height / 335) * dpr + 0.02)) / dpr
+    readonly property real dot: Fit.dot(width, height, 241, 335, dpr)
     Fonts {}
 
     function dux(target: string, action: string, more: string): void { Quickshell.execDetached([Proc.dmsBin, "ipc", "call", target, action].concat(more ? [more] : [])); }
@@ -42,6 +44,10 @@ Item {
         anchors { right: parent.right; bottom: parent.bottom }
         transformOrigin: Item.BottomRight
         scale: root.dot
+        // Smaller than the screen's pixels it is drawn in full first, or lines would go missing.
+        layer.enabled: root.dot * root.dpr < 1
+        layer.smooth: true
+        layer.mipmap: true
 
         Pic { x: 25; y: 37; name: ({ music: "musictab", stats: "skillstab" })[root.tab] ?? "panel" }
         Pic { x: 2; y: 37; name: "sideleft" }

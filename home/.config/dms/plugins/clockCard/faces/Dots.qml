@@ -48,6 +48,10 @@ Item {
     }
     Text {
         anchors { bottom: parent.bottom; horizontalCenter: parent.horizontalCenter }
+        width: parent.width
+        horizontalAlignment: Text.AlignHCenter
+        fontSizeMode: Text.HorizontalFit
+        minimumPixelSize: 8
         text: root.clock.below.toUpperCase()
         color: root.clock.text
         font { family: Theme.monoFontFamily; pixelSize: root.height * 0.1; letterSpacing: root.height * 0.03 }

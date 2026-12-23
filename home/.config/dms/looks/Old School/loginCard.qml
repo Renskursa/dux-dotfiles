@@ -2,6 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
+import "Fit.js" as Fit
 
 // The login screen of Old School RuneScape. The world is the clock here, and the note plays or pauses the music.
 // covers: clock media notifications status power
@@ -11,7 +12,7 @@ Item {
     readonly property real dpr: card.screen?.devicePixelRatio ?? 1
     // One pixel of the game, a whole number of the screen's: for the wall, which has to fill it, and for the rest.
     readonly property real wall: Math.ceil(Math.max(width * dpr / 789, height * dpr / 532)) / dpr
-    readonly property real dot: Math.max(1, Math.floor(height * dpr / 503)) / dpr
+    readonly property real dot: Fit.dot(width, height, 380, 503, dpr)
     function whole(v: real): real { return Math.round(v * dpr) / dpr; }
 
     Fonts {}
@@ -57,6 +58,7 @@ Item {
         x: root.whole((root.width - width * root.dot) / 2)
         y: root.whole((root.height - height * root.dot) * 0.42)
         scale: root.dot
+        layer { enabled: root.dot * root.dpr < 1; smooth: true; mipmap: true }
         transformOrigin: Item.TopLeft
         Pic { x: 32; name: "loginlogo" }
         Pic {
@@ -97,6 +99,7 @@ Item {
         x: root.whole(5 * root.dot)
         y: root.whole(root.height - 40 * root.dot)
         scale: root.dot
+        layer { enabled: root.dot * root.dpr < 1; smooth: true; mipmap: true }
         transformOrigin: Item.TopLeft
         name: "loginworld"
         Line { y: 4; text: clock.date.toLocaleTimeString(Qt.locale(), SettingsData.use24HourClock ? "HH:mm" : "h:mm AP") }
@@ -106,6 +109,7 @@ Item {
         x: root.whole(root.width - (width + 5) * root.dot)
         y: root.whole(root.height - 40 * root.dot)
         scale: root.dot
+        layer { enabled: root.dot * root.dpr < 1; smooth: true; mipmap: true }
         transformOrigin: Item.TopLeft
         spacing: 5
         Pic {

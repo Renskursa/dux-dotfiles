@@ -19,9 +19,18 @@ Item {
     readonly property bool moving: true
     readonly property real limit: 1
     readonly property rect frame: clock.scene?.frame ?? Qt.rect(-clock.origin.x, -clock.origin.y, clock.screen?.width ?? 1920, clock.screen?.height ?? 1080)
+    // The shorter side, so that a tall screen does not get what is made for a wide one.
+    readonly property real side: Math.min(clock.screen?.width ?? 1920, clock.screen?.height ?? 1080)
+    // What can be seen: the card with its margins, below the bar.
+    readonly property real barrier: 40 - clock.origin.y
+    readonly property rect room: {
+        const top = Math.max(-Theme.spacingL, barrier);
+        return Qt.rect(-Theme.spacingL, top, width + 2 * Theme.spacingL, height + Theme.spacingL - top);
+    }
+    function within(v: real, from: real, to: real): real { return Math.max(from, Math.min(to, v)); }
     // One pixel of the game: a whole number of the screen's.
     readonly property real dpr: clock.screen?.devicePixelRatio ?? 1
-    readonly property real dot: Math.max(1, Math.floor((clock.screen?.height ?? 1080) * dpr / 720 + 0.02)) / dpr
+    readonly property real dot: Math.max(1, Math.floor(side * dpr / 720 + 0.02)) / dpr
     function whole(v: real): real { return Math.round(v * dpr) / dpr; }
     // Over whose head, in parts of the picture.
     readonly property real headX: 0.362
@@ -40,8 +49,11 @@ Item {
         // It goes with the head, by whole pixels of the screen so that it stays sharp.
         readonly property real sharp: root.clock.panel?.devicePixelRatio ?? root.dpr
         readonly property point nod: root.clock.lockScreen ? Qt.point(0, 0) : root.clock.scene?.nod?.(root.headX, root.headY) ?? Qt.point(0, 0)
-        x: root.whole(root.frame.x + root.headX * root.frame.width) - root.clock.origin.x + Math.round(nod.x * sharp) / sharp
-        y: root.whole(root.frame.y + root.headY * root.frame.height) - root.clock.origin.y + Math.round(nod.y * sharp) / sharp
+        // The head may be outside of the screen, or too close to its edge; the time over it is not.
+        readonly property real half: 62 * root.dot
+        readonly property real above: 52 * root.dot
+        x: root.within(root.whole(root.frame.x + root.headX * root.frame.width) - root.clock.origin.x + Math.round(nod.x * sharp) / sharp, root.room.x + half, root.room.x + root.room.width - half)
+        y: Math.max(root.whole(root.frame.y + root.headY * root.frame.height) - root.clock.origin.y + Math.round(nod.y * sharp) / sharp, root.room.y + above)
         scale: root.dot
         Row {
             visible: root.clock.has("speech")
@@ -80,25 +92,32 @@ Item {
         visible: root.clock.has("time")
         readonly property real sharp: root.clock.panel?.devicePixelRatio ?? root.dpr
         readonly property real middle: root.frame.x + 0.717 * root.frame.width - root.clock.origin.x
-        readonly property real step: Math.max(1, Math.round((root.clock.screen?.height ?? 1080) * sharp / 720)) / sharp
-        function centred(width: real): real { return Math.round((middle - width / 2) * sharp) / sharp; }
+        // Seven parts for the time and four thirds for the date, each a whole number of the screen's pixels, and less where
+        // there is no room for that.
+        readonly property real step: root.side * sharp / 720
+        readonly property real part: Math.min(1, (root.room.width - 32) * sharp / step / Math.max(7 * oneTime.width, 4 / 3 * oneDate.width), (root.room.y + root.room.height - y) * sharp / step / (6.3 * oneTime.height + 4 / 3 * oneDate.height))
+        function size(parts: real): real { return Math.max(1, part < 1 ? Math.floor(parts * step * part) : Math.round(parts * step)) / sharp; }
+        function centred(width: real): real { return Math.round(root.within(middle - width / 2, root.room.x + 16, root.room.x + root.room.width - 16 - width) * sharp) / sharp; }
+        Quill { id: oneTime; visible: false; text: time.text }
+        Quill { id: oneDate; visible: false; text: date.text }
         y: Math.round((root.frame.y + 0.29 * root.frame.height - root.clock.origin.y) * sharp) / sharp
-        Quill { id: time; x: plain.centred(width); size: 7 * plain.step; text: root.clock.hours + ":" + root.clock.minutes }
+        Quill { id: time; x: plain.centred(width); size: plain.size(7); text: root.clock.hours + ":" + root.clock.minutes }
         Quill {
+            id: date
             x: plain.centred(width)
             y: Math.round(0.9 * time.height * plain.sharp) / plain.sharp
-            size: Math.max(1, Math.round(plain.step * plain.sharp * 4 / 3)) / plain.sharp
+            size: plain.size(4 / 3)
             color: "#ff981f"
             // The day, and the long date of the language without it and the year.
-            readonly property string date: root.clock.date.toLocaleDateString(I18n.locale(), I18n.locale().dateFormat(Locale.LongFormat).replace(/dddd[,\s]*|[,\s]*y+/g, ""))
-            text: root.clock.day.charAt(0).toUpperCase() + root.clock.day.slice(1).toLowerCase() + " " + date
+            readonly property string long: root.clock.date.toLocaleDateString(I18n.locale(), I18n.locale().dateFormat(Locale.LongFormat).replace(/dddd[,\s]*|[,\s]*y+/g, ""))
+            text: root.clock.day.charAt(0).toUpperCase() + root.clock.day.slice(1).toLowerCase() + " " + long
         }
     }
 
     // === In the corner at the top right ===
     Item {
         x: root.whole((root.clock.screen?.width ?? 1920) - 240 * root.dot) - root.clock.origin.x
-        y: root.whole(52) - root.clock.origin.y
+        y: Math.max(root.whole(52) - root.clock.origin.y, -Theme.spacingL)
         width: 236
         height: 205
         scale: root.dot

@@ -220,6 +220,20 @@ def covers(look):
     except OSError:
         return None
 
+def roomy(place, look, plugin, screen):
+    """A place as large as a look needs, which it names itself for a screen 1080 on its shorter side; it grows away from the nearest edges"""
+    try:
+        with open(f'{HOME}/.config/dms/looks/{look}/{plugin}.qml') as f:
+            least = re.search(r'^// size: (\d+), (\d+)$', f.read(), re.M)
+    except OSError:
+        least = None
+    if not least:
+        return place
+    x, y, w, h = place
+    scale = min(screen['w'], screen['h']) / 1080
+    wide, tall = (max(v, round(int(l) * scale)) for v, l in zip((w, h), least.groups()))
+    return x - (wide - w if x + w / 2 > screen['w'] / 2 else 0), y - (tall - h if y + h / 2 > screen['h'] / 2 else 0), wide, tall
+
 def anchored(place, screen):
     """The way Dux keeps places: from the nearest edge or the middle, so they stay right on a screen of another size"""
     x, y, w, h = place
@@ -297,6 +311,8 @@ def main():
         clock, at = plain, None  # nobody to go around, or that part of the picture does not show on this screen
     places = {c: (p, main) for c, p in arrange(main, [c for c in cards if c != 'gaming'], full[main['name']], scene, edges(settings, main), clock, a.media, at).items() if c in cards}
     places.update({c: (tuple(round(v * s) for v, s in zip(p, (main['w'], main['h']) * 2)), main) for c, p in a.put if c in cards})
+    if a.drawn:
+        places = {c: (roomy(p, a.drawn, CARDS[c][0], s), s) for c, (p, s) in places.items()}
     if 'gaming' in cards:
         # Never over the game itself, so rather on another screen.
         side = (others or [main])[0]
@@ -353,6 +369,9 @@ def main():
                 else:
                     x, y, w, h = signing(s, full[s['name']], [there[s['name']][c] for c in ('clock', 'media') if c in there[s['name']]], edges(settings, s))
                     x, y = x + w // 2, y + h // 2
+                # On a small screen the password goes before the music.
+                if s is main and 'lock_mediacard' in lock and not apart(there[s['name']]['media'], (x - LOGIN[0] // 2, y - LOGIN[1] // 2, *LOGIN)):
+                    lock['lock_mediacard']['enabled'] = False
                 # By their middles, as each style has its own size; notifications below it, or above it where that is too low.
                 across = {'x': x - s['w'] / 2, 'anchorX': 'center'}
                 positions['lock_auth'][s['name']] = {**across, 'y': y - s['h'] / 2, 'anchorY': 'center'}

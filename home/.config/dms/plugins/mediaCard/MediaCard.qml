@@ -313,6 +313,9 @@ DesktopPluginComponent {
                 y: body.tall ? body.height - height : Math.round((body.height - height) / 2)
                 width: (body.strip ? stripTransport.x - Theme.spacingS : body.width) - x
                 spacing: body.strip ? 0 : Theme.spacingS
+                // On a card too low for all of it everything is a little smaller.
+                scale: Math.min(1, body.height / Math.max(1, height))
+                transformOrigin: body.tall ? Item.Bottom : Item.Left
 
                 Column {
                     width: parent.width

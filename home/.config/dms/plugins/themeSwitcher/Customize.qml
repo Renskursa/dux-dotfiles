@@ -54,7 +54,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     property bool left: false
     anchors { top: true; bottom: true; left: root.left; right: !root.left }
-    implicitWidth: 420
+    implicitWidth: Math.min(420, screen?.width ?? 420)
     mask: Region { item: sheet }
     WlrLayershell.namespace: "dux-customize"
     WlrLayershell.layer: WlrLayer.Overlay

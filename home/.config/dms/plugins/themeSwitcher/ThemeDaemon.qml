@@ -42,6 +42,25 @@ Item {
         }
     }
 
+    // Places are in pixels, so a screen of another size, such as after a change of resolution or scale, has them made anew.
+    readonly property string sizes: JSON.stringify([...Quickshell.screens].filter(s => s.width > 0).reduce((all, s) => Object.assign(all, { [s.name]: [s.width, s.height] }), {}))
+    onSizesChanged: resized.restart()
+    Timer {
+        id: resized
+        interval: 2500 // screens come and go for a moment when they wake up
+        running: true
+        onTriggered: {
+            if (root.sizes === "{}")
+                return;
+            if (root.busy || root.picking || root.tuning || written.running || !root.run(["--fit"], text => {
+                const state = text.trim() ? JSON.parse(text) : null;
+                if (state)
+                    root.apply(state.name, state);
+            }))
+                restart();
+        }
+    }
+
     function show(): bool {
         return run(["--list"], text => {
             themes = JSON.parse(text);
@@ -161,7 +180,7 @@ Item {
             return false;
         tool.then = then;
         // Dux leaves out of its files what is as it comes, such as the bars of a new installation.
-        tool.environment = { DUX_LIVE: JSON.stringify({ barConfigs: SettingsData.barConfigs, dockConfigs: SettingsData.dockConfigs }) };
+        tool.environment = { DUX_LIVE: JSON.stringify({ barConfigs: SettingsData.barConfigs, dockConfigs: SettingsData.dockConfigs }), DUX_SCREENS: sizes };
         tool.command = [Quickshell.env("HOME") + "/.local/bin/dux-theme", ...options];
         return tool.running = true;
     }
