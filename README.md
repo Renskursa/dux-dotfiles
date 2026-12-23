@@ -85,6 +85,8 @@ on an NVIDIA card, or four minutes without one. AMD is untested.
 
 Monitors, keyboard and shortcuts go in `~/.config/niri/local.kdl`, which updates never touch.
 
+On a touchpad, hold Super+Alt and slide two fingers to resize the focused window.
+
 ## Extras
 
 Choose these in the installer, or run the `install.sh` of each in `extras/`:

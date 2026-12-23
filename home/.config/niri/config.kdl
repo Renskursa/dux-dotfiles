@@ -107,6 +107,12 @@ binds {
     Mod+F10 hotkey-overlay-title="Themes" { spawn "dms" "ipc" "call" "themes" "toggle"; }
     // What extras/lone-super sends for a tap on Super alone.
     Mod+Z hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }
+    // Two fingers on the touchpad resize the window: right is wider, down is taller. For natural scrolling, which turns
+    // the directions around; without it, swap + and -.
+    Mod+Alt+TouchpadScrollLeft  { set-column-width "+2%"; }
+    Mod+Alt+TouchpadScrollRight { set-column-width "-2%"; }
+    Mod+Alt+TouchpadScrollUp    { set-window-height "+2%"; }
+    Mod+Alt+TouchpadScrollDown  { set-window-height "-2%"; }
 }
 
 include optional=true "local.kdl"
