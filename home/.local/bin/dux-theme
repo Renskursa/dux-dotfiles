@@ -41,6 +41,10 @@ def load(path):
     except (OSError, ValueError):
         return {}
 
+def current_settings():
+    """Dux's settings, with the bars and docks that ThemeDaemon.qml knows of: the file has only what differs from Dux's defaults"""
+    return {**load(SETTINGS), **json.loads(os.environ.get('DUX_LIVE', '{}'))}
+
 def save(path, data):
     os.makedirs(os.path.dirname(path), exist_ok=True)
     with open(path + '.new', 'w') as f:
@@ -78,7 +82,7 @@ def styled(name, shared):
 
 def desktop():
     """What there is now, as far as it belongs to a theme"""
-    settings, session = load(SETTINGS), load(SESSION)
+    settings, session = current_settings(), load(SESSION)
     widgets = {key: [{'id': i['id'], 'widgetType': i['widgetType'], 'name': i.get('name', ''), 'enabled': i.get('enabled', True),
                       'config': {k: v for k, v in i.get('config', {}).items() if k in LOOK}} for i in settings.get(key) or []] for key in WIDGETS}
     ids = [i['id'] for key in WIDGETS for i in widgets[key]]
@@ -124,7 +128,7 @@ def use(name):
         # Not about the wallpaper, and often on another screen: stays as it is.
         state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if i['widgetType'] != 'gamingCard']
         state['session'][PLACES].pop('dw_gamingcard_1', None)
-    settings = load(SETTINGS)
+    settings = current_settings()
     shared = load(SHARED) or style(settings)
     own = state.pop('style', None) or styled(name, shared)
     if own:
@@ -132,7 +136,10 @@ def use(name):
     elif os.path.exists(SHARED):
         os.unlink(SHARED)
     for key, value in (own or shared).items():
-        state['settings'][key] = [{**b, **value.get(b['id'], {})} for b in settings.get(key) or []] if key in BARS else value
+        if key not in BARS:
+            state['settings'][key] = value
+        elif key in settings:  # or an empty list would take away the bars
+            state['settings'][key] = [{**b, **value.get(b['id'], {})} for b in settings[key]]
     for key in WIDGETS:
         there = {i['id']: i for i in settings.get(key) or []}
         for i in state['settings'].get(key, []):

@@ -1,0 +1,15 @@
+# install.sh writes down how to arrange the desktop. That needs niri's screens, so this waits for niri if need be.
+[Unit]
+Description=Arranges the desktop once after installing
+After=dms.service
+ConditionPathExists=%h/.local/state/dux-dotfiles/layout
+
+[Service]
+Type=oneshot
+ExecCondition=%h/.local/bin/dux-in-niri
+EnvironmentFile=-%h/.local/state/dux-dotfiles/layout
+ExecStart=%h/.local/bin/dux-layout $LAYOUT
+ExecStartPost=/usr/bin/rm %h/.local/state/dux-dotfiles/layout
+
+[Install]
+WantedBy=dms.service

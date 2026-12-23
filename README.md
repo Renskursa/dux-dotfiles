@@ -14,12 +14,15 @@ git clone https://github.com/Renskursa/dux-dotfiles ~/.dux-dotfiles
 ~/.dux-dotfiles/install.sh
 ```
 
-Keep the folder, because your files become links into it. Other desktops are not touched.
+It first asks what you want: which cards, the living wallpaper, the bar, dock and colours, and the extras. Run it again to add
+or remove something. You can install from any desktop; the cards are arranged when you log in to niri. Keep the folder, because
+your files become links into it. Other desktops are not touched.
 
 | | |
 |---|---|
 | `git pull && ./install.sh update` | update; your settings stay |
 | `./install.sh undo` | remove it and put your old files back |
+| `./install.sh --yes` | install what is suggested, without asking |
 
 ## Use
 
@@ -74,8 +77,8 @@ Right click the desktop to move cards or change their settings. For a clock of y
 
 ## Your own wallpapers
 
-The included wallpapers work right away. For others, say yes when the installer asks about depth, or run
-`systemctl --user enable --now dux-depth`. It downloads about 7 GB once. Each new wallpaper then takes about half a minute
+The included wallpapers work right away. For others, choose "Depth for your own pictures"
+in the installer. It downloads about 7 GB once. Each new wallpaper then takes about half a minute
 on an NVIDIA card, or four minutes without one. AMD is untested.
 
 ## Your own settings
@@ -84,9 +87,9 @@ Monitors, keyboard and shortcuts go in `~/.config/niri/local.kdl`, which updates
 
 ## Extras
 
-Each has its own `install.sh` in `extras/`:
+Choose these in the installer, or run the `install.sh` of each in `extras/`:
 
-- `discord`: needed for the Discord card
+- `discord`: needed for the Discord card; builds Vencord, which Discord does not allow
 - `chromium`: Chromium, Chrome and Brave follow the wallpaper's colour
 - `smooth-focus`: niri with a smooth fade when the focus changes
 - `lone-super`: open the launcher by tapping Super

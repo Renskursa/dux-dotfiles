@@ -1,36 +1,251 @@
 #!/bin/bash
-# install.sh           everything: packages, files, services, and the look of Dux
-# install.sh update    files and services only, after a git pull; your own settings stay
-# install.sh undo      takes it all out again and puts back what was there before
+# install.sh           choose what you want; again later to add or remove something
+# install.sh --yes     the same without asking: what is suggested, or what you have
+# install.sh update    after a git pull; your choices and settings stay
+# install.sh undo      takes everything out and puts back what was there before
 set -euo pipefail
 repo=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 saved=$HOME/.local/state/dux-dotfiles   # what was there before
+pending=$saved/layout                   # what dux-look.service still has to do, in niri
 dms_files=(.config/dms/settings.json .config/dms/plugin_settings.json .local/state/dms/session.json)
 gtk="@import url(\"file://$XDG_RUNTIME_DIR/dux-glass.css\");"
 ghostty="config-file = ?$XDG_RUNTIME_DIR/dux-ghostty.conf"
+core=(dux-shell niri matugen cava ghostty nautilus inotify-tools wl-clipboard python-numpy grim libxres)
 
-ask() { local answer; read -rp "$1 [y/N] " answer; [[ $answer = [yY]* ]]; }
+# === What there is to choose ===
+# key | suggested | name | about it | packages, as command=package where those differ
+# A key is a plugin of Dux in home/.config/dms/plugins, a folder in extras/, or has the functions has_KEY, add_KEY and del_KEY.
+# needs_KEY says what is missing to have it at all.
+features=(
+    'Cards'
+    'mediaCard|on|Music|What is playing, with its lyrics'
+    'gamesCard|on|Continue playing|The Steam and Lutris games you played last'
+    'gamingCard|on|Now gaming|Temperatures, memory and play time while a game runs'
+    'aiCard|on|AI sessions|Which Claude Code, Codex and other sessions wait for you'
+    'serversCard|on|Game servers|Who is playing; shows up once you add a server in its settings'
+    'discordCard|off|Discord channel|Builds Vencord to read the open channel, and restarts Vesktop. Discord does not allow that: at your own risk|git node=nodejs pnpm'
+    'Wallpaper'
+    'wallpaperScene|on|Living wallpaper|Light, depth and the weather outside in your wallpaper'
+    'depth|off|Depth for your own pictures|The included ones have it. Downloads 7 GB; minutes for each picture without a good graphics card|uv'
+    'Desktop'
+    'look|on|Bar, dock and colours|Sets up those of Dux like in the pictures. Undo brings back your own'
+    'appIcons|on|Matching app icons|In the bar, dock and launcher|git'
+    'cursor|on|Cursor in the accent colour|Follows the wallpaper'
+    'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
+    'Extras'
+    'chromium|off|Browser colours|Chromium, Chrome and Brave follow the wallpaper, through a policy in /etc'
+    'lone-super|off|Launcher on a tap of Super|With keyd, which runs for the whole system|keyd'
+    'smooth-focus|off|Gliding focus fade|Builds its own niri, which takes minutes, and again after each niri update|git cargo=rust clang'
+)
 
-packages() {
-    local need=(dux-shell niri matugen cava ghostty nautilus inotify-tools wl-clipboard python-numpy grim libxres) missing=()
-    if command -v pacman > /dev/null; then
-        mapfile -t missing < <(pacman -T "${need[@]}" || true)
-        [ ${#missing[@]} = 0 ] || sudo pacman -S --needed "${missing[@]}"
-    else
-        echo "Not Arch: make sure you have ${need[*]}."
+arch() { command -v pacman > /dev/null; }
+enabled() { systemctl --user is-enabled -q "$1" 2> /dev/null; }
+# In this order: disabling takes away the link to the unit as well, and what is gone cannot be stopped.
+off() { systemctl --user stop "$@" || true; systemctl --user disable "$@" || true; }
+
+needs_discordCard() { [ -d ~/.config/vesktop ] || [ -d ~/.var/app/dev.vencord.Vesktop ] || echo Vesktop; }
+has_discordCard() { [ -d ~/.local/share/dux-vencord/dist ] && grep -qs dux-vencord ~/.config/vesktop/state.json; }
+add_discordCard() { "$repo/extras/discord/install.sh"; }
+del_discordCard() { "$repo/extras/discord/install.sh" undo; }
+
+has_depth() { enabled dux-depth; }
+add_depth() { systemctl --user enable --now dux-depth; }
+del_depth() {
+    off dux-depth
+    find ~/.local/share/dux-depth -mindepth 1 ! -type l -delete
+}
+
+has_look() { grep -qs -e --look "$pending"; }
+
+has_appIcons() { [ -d ~/.local/share/icons/Tela ] || [ -d /usr/share/icons/Tela ]; }
+# The icons that ~/.local/share/icons/Dux-Apps builds on. Only Dux shows them.
+add_appIcons() {
+    ! has_appIcons || return 0
+    local t; t=$(mktemp -d)
+    trap "rm -rf -- '$t'" EXIT
+    git -C "$t" init -q
+    git -C "$t" fetch -q --depth 1 https://github.com/vinceliuice/Tela-icon-theme a1fffc5bfab716bd022dd228ee96fe3965cdb33d
+    git -C "$t" checkout -q FETCH_HEAD
+    "$t/install.sh" -d ~/.local/share/icons
+    touch ~/.local/share/icons/Tela/.dux-dotfiles # so it is ours to remove
+}
+del_appIcons() { [ ! -e ~/.local/share/icons/Tela/.dux-dotfiles ] || rm -r ~/.local/share/icons/Tela{,-dark,-light}; }
+
+has_cursor() { enabled dux-cursor; }
+add_cursor() { systemctl --user enable --now dux-cursor; }
+del_cursor() {
+    off dux-cursor # which puts the old one back
+    rm -rf ~/.local/share/dux-cursor ~/.local/share/icons/Dux-Accent-{A,B} ~/.config/niri/accent-cursor.kdl
+    ! grep -qs Dux-Accent ~/.icons/default/index.theme || rm ~/.icons/default/index.theme
+}
+
+needs_chromium() { command -v chromium google-chrome-stable brave > /dev/null || echo "Chromium, Chrome or Brave"; }
+has_chromium() { [ -e /etc/chromium/policies/managed/dux.json ] || [ -e /etc/opt/chrome/policies/managed/dux.json ] || [ -e /etc/brave/policies/managed/dux.json ]; }
+needs_lone-super() { arch || echo Arch; }
+has_lone-super() { enabled niri-keyd-lonesuper; }
+needs_smooth-focus() { arch || echo Arch; }
+has_smooth-focus() { [ -e ~/.config/systemd/user/niri.service.d/smooth.conf ]; }
+
+# === What there is now, and what is wanted ===
+declare -A has=() want=() needs=() name=() about=() packages=()
+keys=() plugins=' '
+
+is() { declare -F "$1" > /dev/null; }
+plugin() { [ -d "$repo/home/.config/dms/plugins/$1" ]; }
+installed() { [ "$(readlink ~/.local/bin/dux-layout)" = "$repo/home/.local/bin/dux-layout" ]; }
+# Whether the cards were ever placed, or will be at the next login
+settled() { installed && { [ -e "$pending" ] || grep -qs dw_clockcard_1 ~/.config/dms/settings.json; }; }
+
+look_around() { # and --yes if nobody is asked
+    local row key suggested title text needed
+    if [ -e "$pending" ]; then
+        plugins=" $(sed 's/.*--plugins //; s/,/ /g' "$pending") "
+    elif settled; then
+        plugins=" $(python3 -c 'import json, sys; print(*(k for k, v in json.load(open(sys.argv[1])).items() if v.get("enabled")))' ~/.config/dms/plugin_settings.json || true) "
     fi
+    for row in "${features[@]}"; do
+        [[ $row = *'|'* ]] || continue
+        IFS='|' read -r key suggested title text needed <<< "$row"
+        keys+=("$key") name[$key]=$title about[$key]=$text packages[$key]=$needed has[$key]= want[$key]= needs[$key]=
+        ! is "needs_$key" || needs[$key]=$("needs_$key")
+        if ! plugin "$key" || [[ $plugins = *" $key "* ]]; then
+            if ! is "has_$key" || "has_$key"; then has[$key]=1; fi
+        fi
+        [ -z "${needs[$key]}" ] || continue
+        want[$key]=${has[$key]}
+        # What is suggested, the first time; and what was chosen but did not work out
+        if settled; then [[ $plugins != *" $key "* ]] || [ "$suggested$1" = off--yes ] || want[$key]=1
+        elif [ "$suggested" = on ]; then want[$key]=1; fi
+    done
+}
+
+# === The menu, after Dux's own installer ===
+if [ -t 1 ]; then
+    plain=$'\e[0m' bold=$'\e[1m' main=$'\e[1;36m' accent=$'\e[1;94m' subtle=$'\e[90m' good=$'\e[32m' warn=$'\e[33m' bad=$'\e[31m' eol=$'\e[K'
+else
+    plain='' bold='' main='' accent='' subtle='' good='' warn='' bad='' eol=''
+fi
+banner="$main
+██████╗ ██████╗ ███████╗
+██╔══██╗██╔══██╗██╔════╝
+██║  ██║██║  ██║█████╗
+██║  ██║██║  ██║██╔══╝
+██████╔╝██████╔╝██║
+╚═════╝ ╚═════╝ ╚═╝$plain"
+title="${main}dux-dotfiles$plain$subtle // The desktop behind your wallpaper$plain"
+
+status() {
+    if [ -n "${needs[$1]}" ]; then echo "$subtle– Needs ${needs[$1]}"
+    elif [ -n "${want[$1]}" ] && [ -n "${has[$1]}" ]; then echo "$good✓ Already installed"
+    elif [ -n "${want[$1]}" ]; then echo "$warn○ Will install"
+    elif [ -n "${has[$1]}" ]; then echo "$bad✗ Will remove"
+    else echo "$subtle✗ Will skip"; fi
+}
+
+draw() { # the number of the row to point at
+    local rows cols row key i=0 at=0 first=0 lines=() head=("$title") room
+    read -r rows cols < <(stty size)
+    for row in "${features[@]}"; do
+        if [[ $row != *'|'* ]]; then lines+=("" "$main$row$plain"); continue; fi
+        key=${row%%|*}
+        if [ "$i" = "$1" ]; then
+            at=${#lines[@]}
+            lines+=("$accent▶ $(printf %-29s "${name[$key]}")$plain$(status "$key")$plain")
+        else
+            lines+=("  $(printf %-29s "${name[$key]}")$(status "$key")$plain")
+        fi
+        i=$((i + 1))
+    done
+    key=${keys[$1]} room=$((rows - 7))
+    if [ "$room" -ge $((${#lines[@]} + 8)) ]; then mapfile -t head <<< "$banner"$'\n'"$title"; fi
+    # Too little room: only the part around the row
+    if [ ${#lines[@]} -gt "$room" ]; then
+        first=$((at - room / 2))
+        [ "$first" -le $((${#lines[@]} - room)) ] || first=$((${#lines[@]} - room))
+        [ "$first" -ge 0 ] || first=0
+    fi
+    printf '\e[H'
+    printf "%s$eol\n" "${head[@]}" "${lines[@]:first:room}" "$subtle$(printf '─%.0s' $(seq "$cols"))$plain"
+    fold -sw "$((cols - 1))" <<< "${about[$key]}" | head -n 2 | sed "s/\$/$eol/"
+    printf "$eol\n%s\e[J" "$subtle↑/↓: Navigate, Space: Toggle, ${plain}${main}Enter$plain$subtle: Install, Q: Quit$plain"
+}
+
+menu() {
+    local at=0 key rest code
+    screen='\e[?1049l'
+    printf '\e[?1049h\e[?25l\e[?7l' # a screen of its own, without a cursor and without wrapping
+    while draw "$at"; do
+        # Draws again now and then, as the window may have another size.
+        code=0; IFS= read -rsn1 -t 1 key || code=$?
+        [ "$code" -le 128 ] || continue
+        [ "$code" = 0 ] || exit 1
+        if [ "$key" = $'\e' ]; then rest=; IFS= read -rsn2 -t 0.05 rest || true; key+=$rest; fi
+        case $key in
+            $'\e[A' | $'\eOA' | k) at=$(((at - 1 + ${#keys[@]}) % ${#keys[@]})) ;;
+            $'\e[B' | $'\eOB' | j) at=$(((at + 1) % ${#keys[@]})) ;;
+            ' ') key=${keys[at]}
+                 if [ -n "${want[$key]}" ]; then want[$key]=; elif [ -z "${needs[$key]}" ]; then want[$key]=1; fi ;;
+            '') break ;;
+            q | Q | $'\e') exit 0 ;;
+        esac
+    done
+    tidy
+}
+
+# === Doing it ===
+failed=() screen=
+# Leaves the terminal as it was, and nothing running
+tidy() {
+    [ ! -t 1 ] || printf "\e[?7h\e[?25h$screen"
+    screen=
+    jobs -p | xargs -r kill 2> /dev/null || true
+}
+# Asks for it once, before anything else is on the screen
+password() {
+    echo "  Your password is for: $*"
+    sudo -v
+    while sleep 50 && sudo -nv; do :; done &> /dev/null &
+}
+# Runs something with its output in the log, and says how it went.
+step() {
+    local text=$1 pid code=0 i=0 last spin='⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏'; shift
+    printf '\n=== %s\n' "$text" >> "$log"
+    (set -e; "$@") >> "$log" 2>&1 < /dev/null &
+    pid=$!
+    while [ -t 1 ] && kill -0 "$pid" 2> /dev/null; do
+        last=$(tail -c 300 "$log" | tr '\r' '\n' | sed 's/\x1b\[[0-9;?]*[a-zA-Z]//g' | grep -v '^\s*$' | tail -n 1) || true
+        printf '\e[?7l\r  %s %s  %s\e[K\e[?7h' "$main${spin:i++ % 10:1}$plain" "$text" "$subtle${last#=== "$text"}$plain"
+        sleep 0.1
+    done
+    wait "$pid" || code=$?
+    [ ! -t 1 ] || printf '\r\e[K'
+    if [ "$code" = 0 ]; then echo "  $good✓$plain $text"; else echo "  $bad✗ $text$plain"; failed+=("$text"); fi
+}
+# The same for what nothing works without
+must() {
+    local before=${#failed[@]}
+    step "$@"
+    [ ${#failed[@]} != "$before" ] || return 0
+    echo; tail -n 12 "$log"; echo; echo "${bad}That did not work.$plain All of it: $log"
+    exit 1
+}
+
+add_packages() {
+    local all=("${core[@]}") missing=() key p ask=
+    for key in "${keys[@]}"; do
+        [ -z "${want[$key]}" ] || for p in ${packages[$key]}; do command -v "${p%=*}" > /dev/null || all+=("${p#*=}"); done
+    done
+    if arch; then mapfile -t missing < <(pacman -T "${all[@]}" | sort -u); else echo "  Not Arch: make sure you have ${all[*]}."; fi
+    for key in chromium lone-super; do [ "${want[$key]}" = "${has[$key]}" ] || ask="the extras"; done
+    [ ${#missing[@]} = 0 ] || ask=${missing[*]}
+    [ -z "$ask" ] || password "$ask"
+    [ ${#missing[@]} = 0 ] || must "Packages" sudo pacman -S --needed --noconfirm "${missing[@]}"
     command -v dms > /dev/null && command -v niri > /dev/null || { echo "Dux and niri are needed: https://duxlabs.dev"; exit 1; }
 }
 
-# The icons that ~/.local/share/icons/Dux-Apps builds on. Only Dux shows them.
-icons() {
-    [ ! -d ~/.local/share/icons/Tela ] && [ ! -d /usr/share/icons/Tela ] || return 0
-    local t; t=$(mktemp -d)
-    git -C "$t" init -q
-    git -C "$t" fetch -q --depth 1 https://github.com/vinceliuice/Tela-icon-theme a1fffc5bfab716bd022dd228ee96fe3965cdb33d &&
-        git -C "$t" checkout -q FETCH_HEAD && "$t/install.sh" -d ~/.local/share/icons > /dev/null 2>&1 ||
-        echo "Could not get the Tela icons; every app shows its own logo until the next ./install.sh update."
-    rm -rf -- "$t"
+remember() {
+    local f
+    for f in "${dms_files[@]}"; do [ ! -e ~/"$f" ] || install -D ~/"$f" "$saved/files/$f"; done
 }
 
 # Dux's own files for niri and Ghostty, where there are none yet
@@ -60,59 +275,135 @@ link() {
     done < <(cd "$repo/home" && find . -type f -printf '%P\n')
     links -xtype l -delete # of files that are no longer in the repo
     find ~/.config/dms/plugins -type d -empty -delete
-    add ~/.config/gtk-4.0/gtk.css "$gtk" 1i
-    add ~/.config/ghostty/config "$ghostty" '$a'
+    add_line ~/.config/gtk-4.0/gtk.css "$gtk" 1i
+    add_line ~/.config/ghostty/config "$ghostty" '$a'
+    systemctl --user daemon-reload
+    systemctl --user add-wants niri.service dms.service
+    systemctl --user enable dux-check dux-look
+    systemctl --user enable --now dux-colors
 }
 links() { find ~/.config ~/.local/bin ~/.local/share/dux-* ~/.local/share/icons/Dux-Apps -lname "$repo/home/*" "$@" 2> /dev/null || true; }
-add() {
+add_line() {
     mkdir -p "$(dirname "$1")"
     [ -s "$1" ] || echo > "$1"
     grep -qF "$2" "$1" || sed -i --follow-symlinks "$3 $2" "$1"
 }
 
-services() {
-    systemctl --user daemon-reload
-    systemctl --user add-wants niri.service dms.service
-    systemctl --user enable dux-check
-    systemctl --user enable --now dux-cursor dux-colors
+change() { # add or del, and the key
+    if is "$1_$2"; then "$1_$2"
+    elif [ "$1" = add ]; then "$repo/extras/$2/install.sh"
+    else "$repo/extras/$2/install.sh" undo; fi
 }
+changes() { is "$1_$2" || [ -d "$repo/extras/$2" ]; }
 
-look() {
-    local f
-    for f in "${dms_files[@]}"; do
-        [ ! -e ~/"$f" ] || [ -e "$saved/files/$f" ] || install -D ~/"$f" "$saved/files/$f"
+# Which plugins are on, and where the cards go if there are new ones. Needs niri's screens, so it may have to wait for a login.
+arrange() {
+    local key on=() how=keep
+    settled && [ ! -e "$pending" ] && [ -z "${want[look]}" ] || how=scene
+    for key in "${keys[@]}"; do
+        plugin "$key" && [ -n "${want[$key]}" ] || continue
+        on+=("$key")
+        [[ $key != *Card ]] || [[ $plugins = *" $key "* ]] || how=scene
     done
-    if [ -n "${NIRI_SOCKET:-}" ]; then
-        ~/.local/bin/dux-layout scene --look "$repo/look.json"
-    else
-        echo "Log in to niri and run:  dux-layout scene --look $repo/look.json"
-    fi
-    if command -v uv > /dev/null || command -v pacman > /dev/null; then
-        if ask "Depth for your own wallpapers as well? Downloads about 7 GB, and takes minutes for each wallpaper without a good graphics card."; then
-            command -v uv > /dev/null || sudo pacman -S --needed uv
-            systemctl --user enable --now dux-depth
-        fi
-    fi
+    [ -z "${want[look]}" ] || how+=' --look'
+    mkdir -p "$saved"
+    (IFS=,; echo "LAYOUT=$how --plugins ${on[*]:-none}") > "$pending"
+    systemctl --user start dux-look
 }
 
-undo() {
-    systemctl --user disable --now dux-cursor dux-colors dux-check dux-depth 2> /dev/null || true
-    systemctl --user stop dms 2> /dev/null || true
+setup() {
+    local key arranged=
+    look_around "${1:-}"
+    if [ "${1:-}" != --yes ]; then
+        [ -t 0 ] && [ -t 1 ] || { echo "This asks what you want, so it needs a terminal. Without one: install.sh --yes"; exit 1; }
+        menu
+    fi
+    printf '%s\n' "$banner" "$title" ""
+    add_packages
+    settled || arranged=1
+    installed || must "Remembering your own settings" remember
+    must "Files of Dux" dux_defaults
+    must "Files and services" link
+    for key in "${keys[@]}"; do
+        [ "${want[$key]}" != "${has[$key]}" ] || continue
+        ! plugin "$key" && [ "$key" != look ] || arranged=1
+        if [ -n "${want[$key]}" ]; then
+            [ "$key" = look ] || ! changes add "$key" || step "${name[$key]}" change add "$key"
+        elif changes del "$key"; then
+            step "Without: ${name[$key]}" change del "$key"
+        fi
+    done
+    [ -z "$arranged" ] || step "Arranging the desktop" arrange
+
+    echo
+    if [ ${#failed[@]} = 0 ]; then echo "$good${bold}Setup complete!$plain"; else echo "${warn}Done, except for what is marked above.$plain Choose it again to retry. Why: $log"; fi
+    echo
+    [ ! -e "$pending" ] || echo "  Log in to niri; the desktop is arranged there."
+    [ -z "${want[discordCard]}" ] || has_discordCard || echo "  The Discord card still needs ~/.local/share/dux-vencord/dist: in Vesktop's settings, Vencord Location."
+    [ "${want[smooth-focus]}" = "${has[smooth-focus]}" ] || echo "  Log out and in for the focus fade."
+    printf "  $subtle%-10s$plain %s\n" Super+F10 "themes" Super+F1 "shortcuts" "Yours" "~/.config/niri/local.kdl, which updates never touch" "Change" "run this again"
+}
+
+update() {
+    installed || { echo "Nothing is installed yet: run install.sh"; exit 1; }
+    look_around ""
+    must "Files and services" link
+    [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
+    step "Restarting" systemctl --user try-restart dms dux-cursor dux-colors dux-depth
+}
+
+put_back() {
+    local f app
+    systemctl --user stop dms || true
+    off dux-colors dux-check dux-look
     links -delete
     sed -i --follow-symlinks '/dux-glass\.css/d' ~/.config/gtk-4.0/gtk.css
     sed -i --follow-symlinks '/dux-ghostty\.conf/d' ~/.config/ghostty/config
-    [ ! -d "$saved/files" ] || cp -a "$saved/files/." ~/
+    for app in ~/.config/{vesktop,Vencord}; do
+        rm -f "$app/themes/dux.css"
+        [ ! -e "$app/settings/quickCss.css" ] || sed -i '/kept by dux-colors/d' "$app/settings/quickCss.css"
+    done
+    # What the services wrote
+    rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
+        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json "$pending"
+    # What you made stays, next to what is not put back.
+    mkdir -p "$saved"
+    for f in "${dms_files[@]}" .local/share/dux-themes; do
+        [ ! -e ~/"$f" ] || { mkdir -p "$saved/yours/$(dirname "$f")" && mv ~/"$f" "$saved/yours/$f"; }
+    done
+    [ ! -d "$saved/files" ] || { cp -a "$saved/files/." ~/ && rm -r "$saved/files"; }
+    find ~/.config/dms ~/.config/systemd/user ~/.local/share/{dux-colors,icons/Dux-Apps} "$saved" -type d -empty -delete 2> /dev/null || true
     [ ! -d "$saved" ] || mv "$saved" "$saved-$(date +%Y%m%d-%H%M%S)"
     systemctl --user daemon-reload
     [ -z "${NIRI_SOCKET:-}" ] || systemctl --user start dms
-    echo "Everything is as before. Wallpaper layers and models are still in ~/.local/share/dux-depth, the Tela icons in ~/.local/share/icons."
+}
+
+undo() {
+    local key answer
+    installed || { echo "Nothing is installed."; exit 1; }
+    if [ "${1:-}" != --yes ]; then
+        read -rp "Take everything out and put your old files back? [y/N] " answer
+        [[ $answer = [yY]* ]] || exit 0
+    fi
+    look_around ""
+    ! has_chromium || password "the browsers' policy in /etc"
+    for key in "${keys[@]}"; do
+        # What was left half done goes as well.
+        if ! changes del "$key" || { [[ $plugins != *" $key "* ]] && ! "has_$key"; }; then continue; fi
+        step "Without: ${name[$key]}" change del "$key"
+    done
+    must "Your old files" put_back
+    echo; echo "Everything is as before. The packages are still there."
+    ! compgen -G "$saved-*" > /dev/null || echo "Themes and settings that you made are in $(ls -d "$saved"-* | tail -n 1)."
 }
 
 [ $EUID != 0 ] || { echo "Run this as yourself, not as root."; exit 1; }
-mkdir -p "$saved"
+log=$(mktemp -t dux-dotfiles-XXXXXX.log)
+trap tidy EXIT
+trap 'tidy; trap - EXIT; kill 0' INT
 case ${1:-} in
-    '') packages; dux_defaults; icons; link; services; look; echo "Done. Shortcuts: Super+F1. Themes: Super+F10. Your own niri settings go in ~/.config/niri/local.kdl." ;;
-    update) icons; link; services; systemctl --user try-restart dms dux-cursor dux-colors dux-depth ;;
-    undo) undo ;;
-    *) sed -n '2,4s/^# //p' "$0"; exit 1 ;;
+    '' | --yes) setup "$@" ;;
+    update) update ;;
+    undo) undo "${2:-}" ;;
+    *) sed -n '2,5s/^# //p' "$0"; exit 1 ;;
 esac

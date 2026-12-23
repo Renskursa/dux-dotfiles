@@ -5,6 +5,7 @@
              cards below, light, movement and weather in the wallpaper, and Now Gaming on another screen
   split      clock, music and chat on a plain wallpaper
   minimal    clock and music
+  keep       everything stays where it is; for --plugins
 
   --clock digits|stacked|day|dots|hands|words     how the clock looks, or the name of a file in ~/.config/dms/clocks
   --at 0.1,0.1,0.8,0.4                            where the clock goes: left, top, width, height in parts of the picture
@@ -17,9 +18,11 @@
   --drawn 'Old Game'                              by the code in ~/.config/dms/looks/Old Game, for the cards it has a file for
   --front                                         nobody in the wallpaper stands before the cards
   --screen DP-1                                   where they go; otherwise the largest
+  --plugins mediaCard,appIcons                    of Dux's plugins that belong to this, these are on and the others off
 
 Cards for software that is not installed are left out. Everything can be moved by hand afterwards: right click
-on the desktop. Running this again puts it all back.
+on the desktop. Running this again puts it all back. Cards whose plugin is off in Dux are left out as well, unless
+you name them.
 """
 import argparse, hashlib, json, os, re, subprocess, sys
 
@@ -33,7 +36,8 @@ CARDS = {
     'gaming': ('gamingCard', 'Now Gaming', 300, 204, 240, 180)}
 CLOCKS = {'digits': (900, 420), 'stacked': (430, 560), 'day': (1150, 400), 'dots': (900, 340), 'hands': (470, 470), 'words': (760, 430)}
 MEDIA = {'tall': (365, 428, 240, 300), 'wide': (430, 190, 300, 130), 'strip': (430, 84, 300, 76)}
-LAYOUTS = {'scene': list(CARDS), 'split': ['clock', 'media', 'discord'], 'minimal': ['clock', 'media']}
+LAYOUTS = {'scene': list(CARDS), 'split': ['clock', 'media', 'discord'], 'minimal': ['clock', 'media'], 'keep': []}
+DAEMONS = ('wallpaperScene', 'videoFocus', 'appIcons')  # the plugins without a card that one can do without
 # Where the AI tools that the card can show keep their things.
 AI = {'claude': '.claude', 'codex': '.codex', 'agy': '.gemini/antigravity-cli', 'opencode': '.local/share/opencode', 'ollama': '.ollama'}
 EDGE, GAP, BAR, DOCK = 23, 14, 64, 96  # room at the edges of a screen, and at those with a bar or the dock
@@ -66,9 +70,11 @@ def servers():
     """The servers written in that card's settings"""
     return next((i['config'].get('servers') for i in load(SETTINGS).get('desktopWidgetInstances', []) if i['widgetType'] == 'serversCard'), None)
 
-def wanted(card):
-    """Whether there is anything for this card to show"""
+def wanted(card, plugins):
+    """Whether there is anything for this card to show, and nobody switched it off"""
     places = {'discord': ['.config/vesktop/settings', '.var/app/dev.vencord.Vesktop'], 'games': ['.local/share/Steam', '.var/app/com.valvesoftware.Steam', '.local/share/lutris', '.var/app/net.lutris.Lutris'], 'ai': AI.values()}
+    if not plugins.get(CARDS[card][0], {}).get('enabled', True):
+        return False
     if card == 'servers':
         return bool(servers())
     return card not in places or any(os.path.exists(f'{HOME}/{p}') for p in places[card])
@@ -226,6 +232,15 @@ def anchored(place, screen):
             result['anchor' + axis.upper()] = anchor
     return result
 
+def restarted(files):
+    """Dux writes these files when it quits, so they can only be changed while it is stopped."""
+    subprocess.run(['systemctl', '--user', 'stop', 'dms'], check=True)
+    try:
+        for path, data in files.items():
+            save(path, data)
+    finally:
+        subprocess.run(['systemctl', '--user', 'start', 'dms'], check=True)
+
 def main():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('name', choices=LAYOUTS)
@@ -239,18 +254,25 @@ def main():
     a.add_argument('--login', type=lambda v: v.split(','))
     a.add_argument('--front', action='store_true')
     a.add_argument('--screen')
-    a.add_argument('--look', help='a file with settings for Dux to set as well, such as look.json')
+    a.add_argument('--look', nargs='?', const=os.path.realpath(__file__ + '/../../../../look.json'), help='a file with settings for Dux to set as well, usually look.json')
+    a.add_argument('--plugins', type=lambda v: v.split(','))
     a.add_argument('--print', metavar='PICTURE', help='changes nothing, but prints the places for this wallpaper')
     a = a.parse_args()
+    plugins = load(PLUGINS)
+    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS) if a.plugins else ():
+        plugins.setdefault(plugin, {})['enabled'] = plugin in (*a.plugins, 'clockCard')
+    if a.name == 'keep':
+        return restarted({PLUGINS: plugins})
     all_screens = screens()
     main = next((s for s in all_screens if s['name'] == a.screen), None) if a.screen else all_screens[0]
     if not main:
         sys.exit(f"No screen {a.screen}, only {', '.join(s['name'] for s in all_screens)}")
     others = [s for s in all_screens if s is not main]
-    cards, scene = a.cards or [c for c in LAYOUTS[a.name] if wanted(c)], a.name == 'scene'
+    # A theme cannot know what there is here.
+    cards, scene = [c for c in a.cards or LAYOUTS[a.name] if a.cards and not a.print or wanted(c, plugins)], a.name == 'scene'
     if set(cards) - set(CARDS):
         sys.exit('The cards are ' + ', '.join(CARDS))
-    settings, plugins, session = load(SETTINGS), load(PLUGINS), load(SESSION)
+    settings, session = load(SETTINGS), load(SESSION)
     if a.look:
         look = load(a.look) or sys.exit(f'There is no {a.look}')
         settings.update(look['settings'])
@@ -296,9 +318,9 @@ def main():
             plugins.setdefault(plugin, {})['enabled'] = True
         if id in instances:
             instances[id]['enabled'] = card in places
-    for daemon in ('themeSwitcher', 'videoFocus', 'appIcons'):
+    for daemon in ('themeSwitcher', *DAEMONS):
         plugins.setdefault(daemon, {}).setdefault('enabled', True)
-    plugins.setdefault('wallpaperScene', {}).update(enabled=scene, screen=a.screen or plugins.get('wallpaperScene', {}).get('screen', 'largest'))
+    plugins.setdefault('wallpaperScene', {}).update(enabled=scene and (not a.plugins or 'wallpaperScene' in a.plugins), screen=a.screen or plugins.get('wallpaperScene', {}).get('screen', 'largest'))
 
     # The lock screen: clock and music as on the desktop, a plain clock on the other screens, and the password where there is room.
     lock = {i['id']: i for i in settings.get('lockScreenWidgetInstances') or []}
@@ -346,13 +368,7 @@ def main():
         bars['default']['screenPreferences'] = [{'name': main['name'], 'model': main['model']}]
         bars['sides'].update(enabled=bool(others), screenPreferences=[{'name': s['name'], 'model': s['model']} for s in others])
 
-    # Dux writes these files when it quits, so they can only be changed while it is stopped.
-    subprocess.run(['systemctl', '--user', 'stop', 'dms'], check=True)
-    try:
-        for path, data in ((SETTINGS, settings), (PLUGINS, plugins), (SESSION, session)):
-            save(path, data)
-    finally:
-        subprocess.run(['systemctl', '--user', 'start', 'dms'], check=True)
+    restarted({SETTINGS: settings, PLUGINS: plugins, SESSION: session})
     print(f'Layout {a.name}:', ', '.join(places))
 
 main()

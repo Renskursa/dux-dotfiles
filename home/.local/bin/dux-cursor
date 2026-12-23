@@ -128,7 +128,8 @@ def follow(force=False):
     name = NAMES[tick]
     build(name, colours)
     if not state.get('active'):
-        state['before'] = {'default': open(DEFAULT).read() if os.path.exists(DEFAULT) else None,
+        default = open(DEFAULT).read() if os.path.exists(DEFAULT) else ''
+        state['before'] = {'default': default if NAMES[0][:-1] not in default else '',
                            'gsettings': gsettings('get', 'org.gnome.desktop.interface', 'cursor-theme')}
     state.update(active=True, colours=colours, tick=tick)
     write(STATE, json.dumps(state, indent=2))
@@ -143,6 +144,8 @@ def restore():
         return
     if before['default']:
         write(DEFAULT, before['default'])
+    elif os.path.exists(DEFAULT):
+        os.unlink(DEFAULT)
     if before['gsettings']:
         gsettings('set', 'org.gnome.desktop.interface', 'cursor-theme', before['gsettings'])
     state['active'] = False

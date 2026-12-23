@@ -133,8 +133,9 @@ Item {
                         store[key] = values[key];
                 store.saveSettings();
             }
+            // Cards that were switched off stay off, whatever the theme has.
             for (const w of [...state.settings.desktopWidgetInstances, ...state.settings.lockScreenWidgetInstances ?? []])
-                if (w.enabled && w.widgetType.endsWith("Card") && !root.pluginService?.loadedPlugins?.[w.widgetType])
+                if (w.enabled && w.widgetType.endsWith("Card") && !root.pluginService?.loadedPlugins?.[w.widgetType] && SettingsData.getPluginSetting(w.widgetType, "enabled", true))
                     root.pluginService?.enablePlugin?.(w.widgetType);
             Theme.currentThemeCategory = state.settings.currentThemeCategory;
             Theme.switchTheme(state.settings.currentThemeName, true, false);
@@ -159,6 +160,8 @@ Item {
         if (tool.running)
             return false;
         tool.then = then;
+        // Dux leaves out of its files what is as it comes, such as the bars of a new installation.
+        tool.environment = { DUX_LIVE: JSON.stringify({ barConfigs: SettingsData.barConfigs, dockConfigs: SettingsData.dockConfigs }) };
         tool.command = [Quickshell.env("HOME") + "/.local/bin/dux-theme", ...options];
         return tool.running = true;
     }
