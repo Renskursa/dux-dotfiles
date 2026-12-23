@@ -65,6 +65,9 @@ Right click the desktop to move cards or change their settings. For a clock of y
 <td width="33%"><img src="home/.local/share/dux-themes/flower/preview.jpg" alt="Asphodel"><br>Asphodel</td>
 </tr>
 <tr>
+<td colspan="3"><img src="home/.local/share/dux-themes/spear-old-school/preview.jpg" alt="Spear: Old School"><br>Spear: Old School</td>
+</tr>
+<tr>
 <td width="33%"><img src="gallery/laptop.webp" alt="A laptop, with the bar at the side"><br>A laptop, with the bar at the side</td>
 <td width="33%"><img src="gallery/plain.webp" alt="Without a wallpaper"><br>Without a wallpaper</td>
 <td width="33%"><img src="gallery/lock.webp" alt="The lock screen"><br>The lock screen</td>
@@ -114,6 +117,11 @@ Restart Dux to see a change: `systemctl --user restart dms`.
 
 ## Licence
 
-GPL-3.0-or-later. The pictures are public domain or CC0, from Wikimedia Commons. The cursor is made from
+GPL-3.0-or-later. The other pictures are public domain or CC0, from Wikimedia Commons. The cursor is made from
 [Bibata](https://github.com/ful1e5/Bibata_Cursor), the app icons are [Tela](https://github.com/vinceliuice/Tela-icon-theme).
-Not included, but used with this setup: [Drew Nieve, Rest in piece](https://www.reddit.com/r/runescape/comments/1b0fabq/drew_nieve_rest_in_piece/) by RHAS, all rights theirs.
+
+Not under that licence, in the theme Spear: Old School:
+
+- the picture is [Drew Nieve, Rest in piece](https://www.reddit.com/r/runescape/comments/1b0fabq/drew_nieve_rest_in_piece/) by RHAS, all rights theirs
+- the interface graphics in `looks/Old School/sprites` are from Old School RuneScape, © Jagex, who have nothing to do with this project
+- the [fonts](https://github.com/RuneStar/fonts) are CC0

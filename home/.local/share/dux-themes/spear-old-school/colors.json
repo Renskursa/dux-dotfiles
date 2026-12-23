@@ -1,0 +1,22 @@
+{
+ "name": "Old School",
+ "dark": {
+  "primary": "#ff981f",
+  "primaryText": "#2b1905",
+  "primaryContainer": "#6b4a1f",
+  "secondary": "#d8b98c",
+  "surface": "#2a2319",
+  "surfaceText": "#f6ead0",
+  "surfaceVariant": "#5b4e3b",
+  "surfaceVariantText": "#d3c4a3",
+  "surfaceTint": "#ff981f",
+  "background": "#211b13",
+  "backgroundText": "#f6ead0",
+  "outline": "#8d7d60",
+  "surfaceContainerLowest": "#1b160f",
+  "surfaceContainerLow": "#332b1f",
+  "surfaceContainer": "#4a4032",
+  "surfaceContainerHigh": "#574b3a",
+  "surfaceContainerHighest": "#645744"
+ }
+}
