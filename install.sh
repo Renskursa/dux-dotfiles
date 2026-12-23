@@ -15,7 +15,7 @@ core=(dux-shell niri matugen cava ghostty nautilus inotify-tools wl-clipboard py
 # === What there is to choose ===
 # key | suggested | name | about it | packages, as command=package where those differ
 # A key is a plugin of Dux in home/.config/dms/plugins, a folder in extras/, or has the functions has_KEY, add_KEY and del_KEY.
-# needs_KEY says what is missing to have it at all.
+# needs_KEY says what is missing to have it at all, picked_KEY whether it was chosen, also if it does not work any more.
 features=(
     'Cards'
     'mediaCard|on|Music|What is playing, with its lyrics'
@@ -34,6 +34,7 @@ features=(
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
     'Extras'
     'chromium|off|Browser colours|Chromium, Chrome and Brave follow the wallpaper, through a policy in /etc'
+    'spotify|off|Spotify colours|Spotify follows the wallpaper, from its next start. Restarts it; choose this again after a Spotify update'
     'lone-super|off|Launcher on a tap of Super|With keyd, which runs for the whole system|keyd'
     'smooth-focus|off|Gliding focus fade|Builds its own niri, which takes minutes, and again after each niri update|git cargo=rust clang'
 )
@@ -81,6 +82,10 @@ del_cursor() {
 
 needs_chromium() { command -v chromium google-chrome-stable brave > /dev/null || echo "Chromium, Chrome or Brave"; }
 has_chromium() { [ -e /etc/chromium/policies/managed/dux.json ] || [ -e /etc/opt/chrome/policies/managed/dux.json ] || [ -e /etc/brave/policies/managed/dux.json ]; }
+spotify_apps() { ls -d {/opt,/usr/share,~/.local/share/spotify-launcher/install/usr/share}/spotify/Apps 2> /dev/null | head -n 1; }
+needs_spotify() { [ -n "$(spotify_apps)" ] || echo Spotify; }
+has_spotify() { picked_spotify && [ ! -e "$(spotify_apps)/xpui.spa" ]; } # which is back after an update
+picked_spotify() { [ -d ~/.config/spicetify/Themes/Dux ]; }
 needs_lone-super() { arch || echo Arch; }
 has_lone-super() { enabled niri-keyd-lonesuper; }
 needs_smooth-focus() { arch || echo Arch; }
@@ -92,6 +97,7 @@ keys=() plugins=' '
 
 is() { declare -F "$1" > /dev/null; }
 plugin() { [ -d "$repo/home/.config/dms/plugins/$1" ]; }
+picked() { [[ $plugins = *" $1 "* ]] || { is "picked_$1" && "picked_$1"; }; }
 installed() { [ "$(readlink ~/.local/bin/dux-layout)" = "$repo/home/.local/bin/dux-layout" ]; }
 # Whether the cards were ever placed, or will be at the next login
 settled() { installed && { [ -e "$pending" ] || grep -qs dw_clockcard_1 ~/.config/dms/settings.json; }; }
@@ -114,7 +120,7 @@ look_around() { # and --yes if nobody is asked
         [ -z "${needs[$key]}" ] || continue
         want[$key]=${has[$key]}
         # What is suggested, the first time; and what was chosen but did not work out
-        if settled; then [[ $plugins != *" $key "* ]] || [ "$suggested$1" = off--yes ] || want[$key]=1
+        if settled; then ! picked "$key" || [ "$suggested$1" = off--yes ] || want[$key]=1
         elif [ "$suggested" = on ]; then want[$key]=1; fi
     done
 }
@@ -236,7 +242,7 @@ add_packages() {
         [ -z "${want[$key]}" ] || for p in ${packages[$key]}; do command -v "${p%=*}" > /dev/null || all+=("${p#*=}"); done
     done
     if arch; then mapfile -t missing < <(pacman -T "${all[@]}" | sort -u); else echo "  Not Arch: make sure you have ${all[*]}."; fi
-    for key in chromium lone-super; do [ "${want[$key]}" = "${has[$key]}" ] || ask="the extras"; done
+    for key in chromium spotify lone-super; do [ "${want[$key]}" = "${has[$key]}" ] || ask="the extras"; done
     [ ${#missing[@]} = 0 ] || ask=${missing[*]}
     [ -z "$ask" ] || password "$ask"
     [ ${#missing[@]} = 0 ] || must "Packages" sudo pacman -S --needed --noconfirm "${missing[@]}"
@@ -386,10 +392,10 @@ undo() {
         [[ $answer = [yY]* ]] || exit 0
     fi
     look_around ""
-    ! has_chromium || password "the browsers' policy in /etc"
+    ! has_chromium && ! picked_spotify || password "what the extras changed outside your home folder"
     for key in "${keys[@]}"; do
         # What was left half done goes as well.
-        if ! changes del "$key" || { [[ $plugins != *" $key "* ]] && ! "has_$key"; }; then continue; fi
+        if ! changes del "$key" || { ! picked "$key" && ! "has_$key"; }; then continue; fi
         step "Without: ${name[$key]}" change del "$key"
     done
     must "Your old files" put_back

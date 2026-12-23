@@ -7,11 +7,11 @@
   niri's window effect    ~/.config/niri/window-effects.kdl
   Files (glass)           ~/.config/gtk-4.0/dux-glass.css, read through a link that only exists while Dux runs
   Discord                 with Vesktop or Vencord: refreshes the theme Dux writes, through one line in Quick CSS
-  Spotify                 ~/.config/spicetify/Themes/Dux; shows after Spotify's next start
+  Spotify                 after extras/spotify/install.sh; shows after Spotify's next start
   Chromium, Chrome, Brave after extras/chromium/install.sh
   anything else           every program in ~/.config/dux-colors/ is run with the file of colours after a change
 
-  dux-colors spotify      patches Spotify (needs spicetify). Once, and again after every Spotify update; close Spotify first.
+  dux-colors spotify      patches Spotify (extras/spotify/install.sh does all of it). Once, and again after every Spotify update; close Spotify first.
 """
 import json, os, re, shutil, signal, subprocess, sys, zlib
 
@@ -140,12 +140,12 @@ def spicetify(*args):
 
 def patch_spotify():
     if not os.path.exists(SPICETIFY):
-        sys.exit('Install spicetify-cli first.')
+        sys.exit('Run extras/spotify/install.sh first.')
     if subprocess.run(['pgrep', '-x', 'spotify'], stdout=subprocess.DEVNULL).returncode == 0:
         sys.exit('Close Spotify first.')
     spotify(palette())
     spicetify('config', 'spotify_path', SPOTIFY, 'current_theme', 'Dux', 'color_scheme', 'dux')
-    spicetify('backup', 'apply')
+    spicetify(*(['backup'] if os.path.exists(SPOTIFY + '/Apps/xpui.spa') else []), 'apply')
     print('Spotify is patched.')
 
 PARTS = (window_effect, files_glass, terminal, discord, spotify, browser, others)

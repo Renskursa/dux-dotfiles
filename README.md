@@ -93,6 +93,7 @@ Choose these in the installer, or run the `install.sh` of each in `extras/`:
 
 - `discord`: needed for the Discord card; builds Vencord, which Discord does not allow
 - `chromium`: Chromium, Chrome and Brave follow the wallpaper's colour
+- `spotify`: Spotify follows the wallpaper's colour, from its next start; run it again after a Spotify update
 - `smooth-focus`: niri with a smooth fade when the focus changes
 - `lone-super`: open the launcher by tapping Super
 
