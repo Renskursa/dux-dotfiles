@@ -21,15 +21,15 @@ Item {
     // Fog takes on a little of the wallpaper's own light.
     readonly property color haze: Qt.tint("#c9c6cb", Qt.alpha(root.scene?.lampColor ?? "#ffffff", 0.22))
 
-    // Slow things move 30 times a second, which is smooth for them and costs much less than every frame.
+    // Every step has the whole screen drawn anew, so there are no more than it takes: clouds and fog are soft and need fewest.
     readonly property bool shared: scene?.alive || scene?.dusty || false // then with the clock of the wallpaper's own movement
     readonly property real time: shared ? scene.time : own
     property real own: 40
     Timer {
-        interval: 33
+        interval: (root.look.dust ?? 0) > 0 ? 42 : 83
         repeat: true
         running: !root.shared && !(root.scene?.still ?? true) && root.visible && ["dust", "shade", "mist", "front"].some(k => (root.look[k] ?? 0) > 0)
-        onTriggered: root.own += 0.033
+        onTriggered: root.own += interval / 1000
     }
 
     component Part: Loader {

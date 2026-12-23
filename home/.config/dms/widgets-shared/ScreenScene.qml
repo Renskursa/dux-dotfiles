@@ -101,7 +101,8 @@ Item {
     }
 
     // === Movement ===
-    // One clock for all of it, or each effect would have the screen drawn anew at moments of its own.
+    // One clock for all of it, or each effect would have the screen drawn anew at moments of its own. That is what costs,
+    // much more than what is drawn: 24 times a second is enough for slow things, and even on screens of 120 and 144 Hz.
     readonly property bool alive: inLayers && on("motion") && (!!info.own || subjects.some(s => s.motion))
     readonly property bool dusty: inLayers && on("dust") && !!info.specks && (alive || !info.own)
     property real time: 40
@@ -109,12 +110,12 @@ Item {
     Timer {
         id: clock
         property real last: 0
-        interval: 21
+        interval: 42
         repeat: true
         running: (root.alive || root.dusty) && !root.still
         onTriggered: {
             const now = Date.now();
-            root.time += Math.min(0.05, (now - last) / 1000);
+            root.time += Math.min(0.1, (now - last) / 1000);
             last = now;
             root.beat = Scene.level;
         }
