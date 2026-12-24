@@ -1,6 +1,5 @@
 import QtQuick
 import QtQuick.Effects
-import "../../widgets-shared"
 
 // A soft picture that drifts past without end: fog, or the shadows of clouds.
 Item {

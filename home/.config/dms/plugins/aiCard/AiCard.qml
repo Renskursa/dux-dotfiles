@@ -43,7 +43,6 @@ CardBase {
     }
 
     Process {
-        id: reader
         command: ["python3", "-I", root.pluginFolder + "/sessions.py", root.tools.map(t => t.key).join(",")]
         running: root.tools.length > 0 && !root.unseen
         onCommandChanged: {
