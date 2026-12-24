@@ -6,6 +6,7 @@ import qs.Common
 import qs.Services
 import "../../widgets-shared"
 import "skies.js" as Skies
+import "windows"
 
 // Draws the wallpaper's layers over the wallpaper itself.
 //   dms ipc call scene set weather off      (or: light, depth, behind, motion, rain, snow, fog, lightning, dust, clouds; on/off)
@@ -93,22 +94,23 @@ Item {
         source: "WeatherNow.qml"
     }
 
+    readonly property var screens: Quickshell.screens.filter(s => Scene.shows(s.name))
     Variants {
-        model: Quickshell.screens.filter(s => Scene.shows(s.name))
+        model: root.screens
 
         PanelWindow {
             id: window
             required property var modelData
             readonly property var scene: Scene.of(modelData.name)
             screen: modelData
-            visible: scene !== null && (scene.inLayers || scene.on("weather") && stage.kind !== "") && !stack.renewing
+            visible: scene !== null && (scene.inLayers || scene.on("weather") && stage.kind !== "") && !stacking.renewing
             color: "transparent"
             WlrLayershell.namespace: "dux-scene"
             WlrLayershell.layer: WlrLayer.Background
             exclusionMode: ExclusionMode.Ignore
             anchors { top: true; bottom: true; left: true; right: true }
 
-            mask: Region {} // the mouse has a window of its own, below
+            mask: Region {} // the mouse is for Pointer.qml
 
             // Without layers for this wallpaper there is still the weather.
             Item {
@@ -175,82 +177,13 @@ Item {
         }
     }
 
-    // The mouse is only of interest for depth. Not in the window above, because niri keeps the mouse from what is pinned
-    // behind the workspaces, as the add-on workspaceSlide does with that one. Dux's desktop menu lies underneath, so right
-    // clicks are passed on to it; should a Dux update take that away, the mouse is left alone.
     Variants {
-        model: Quickshell.screens.filter(s => Scene.shows(s.name))
-
-        PanelWindow {
-            id: feeler
-            required property var modelData
-            readonly property var scene: Scene.of(modelData.name)
-            screen: modelData
-            visible: (scene?.leaning ?? false) && typeof PopoutService?.desktopMenu === "function" && !stack.renewing
-            color: "transparent"
-            inputOnly: true
-            WlrLayershell.namespace: "dux-scene-mouse"
-            WlrLayershell.layer: WlrLayer.Background
-            exclusionMode: ExclusionMode.Ignore
-            anchors { top: true; bottom: true; left: true; right: true }
-
-            MouseArea {
-                anchors.fill: parent
-                hoverEnabled: true
-                acceptedButtons: Qt.RightButton
-                onPositionChanged: mouse => {
-                    if (feeler.scene)
-                        feeler.scene.pointer = Qt.point(2 * mouse.x / width - 1, 2 * mouse.y / height - 1);
-                }
-                onClicked: mouse => PopoutService.desktopMenu()?.open(feeler.screen, mouse.x, mouse.y, false)
-            }
-        }
+        model: root.screens
+        Pointer { hidden: stacking.renewing }
     }
 
-    // niri stacks what is pinned there by age. A wallpaper that Dux makes anew, as after plugging in a screen, would cover
-    // the scene, and Dux's desktop menu the mouse. Then ours are made anew as well.
-    Timer {
-        id: stack
-        property bool renewing: false
-        property int left: 0
-        function look(): void {
-            if (!CompositorService.isNiri)
-                return;
-            left = 3; // the wallpaper comes once its picture has loaded
-            restart();
-        }
-        function covered(layers: var): bool {
-            return Quickshell.screens.some(s => {
-                const names = layers.filter(l => l.output === s.name).map(l => l.namespace);
-                const over = (theirs, ours) => names.includes(ours) && names.lastIndexOf(theirs) > names.indexOf(ours);
-                return over("quickshell", "dux-scene") || over("dms:desktop-input", "dux-scene-mouse");
-            });
-        }
-        interval: 2000
-        repeat: true
-        onTriggered: {
-            if (--left <= 0)
-                stop();
-            Proc.runCommand("wallpaperScene.stack", ["niri", "msg", "-j", "layers"], (output, code) => {
-                if (code !== 0 || !covered(JSON.parse(output)))
-                    return;
-                renewing = true;
-                Qt.callLater(() => renewing = false);
-            }, 0);
-        }
-        Component.onCompleted: look()
-    }
-    Connections {
-        target: Quickshell
-        function onScreensChanged() {
-            stack.look();
-        }
-    }
-    Connections {
-        target: IdleService
-        function onIsShellLockedChanged() {
-            if (!IdleService.isShellLocked)
-                stack.look();
-        }
+    Stacking {
+        id: stacking
+        above: ({ "dux-scene": "quickshell", "dux-scene-mouse": "dms:desktop-input" })
     }
 }
