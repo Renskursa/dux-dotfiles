@@ -24,6 +24,21 @@ your files become links into it. Other desktops are not touched.
 | `./install.sh undo` | remove it and put your old files back |
 | `./install.sh --yes` | install what is suggested, without asking |
 
+### Only some of it
+
+Everything the installer offers can also be added and removed by itself. Nothing else changes, whether or not you have the rest.
+
+| | |
+|---|---|
+| `./install.sh list` | what there is, and what of it you have |
+| `./install.sh add music window-effects` | only these; `add` again after it was switched off or broke |
+| `./install.sh remove music` | takes it out again; what you set in it is kept for a next time |
+| `./install.sh parts` | choose them in the menu instead |
+| `./install.sh undo` | takes out all of them |
+
+Without the rest, each brings only the files it needs, and your own `config.kdl` gets one line, which includes `dux-parts.kdl`. Both
+go when the last one that needs them does. Cards go where there is room; right click the desktop to move them.
+
 ## Use
 
 Super+F10 opens the themes. Choose with the arrow keys or the mouse, Enter switches, S saves your own desktop as one. C opens
@@ -94,7 +109,7 @@ On a touchpad, hold Super+Alt and slide two fingers to resize the focused window
 
 ## Extras
 
-Choose these in the installer, or run the `install.sh` of each in `extras/`:
+Choose these in the installer, or `./install.sh add` them:
 
 - `discord`: needed for the Discord card; builds Vencord, which Discord does not allow
 - `chromium`: Chromium, Chrome, Brave and Edge follow the wallpaper's colour, with the setting Dux has for that

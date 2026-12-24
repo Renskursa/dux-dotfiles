@@ -5,7 +5,7 @@
              cards below, light, movement and weather in the wallpaper, and Now Gaming on another screen
   split      clock, music and chat on a plain wallpaper
   minimal    clock and music
-  keep       everything stays where it is; for --plugins
+  keep       everything stays where it is; for --plugins, --on, --off, --forget and --look
 
   --clock digits|stacked|day|dots|hands|words     how the clock looks, or the name of a file in ~/.config/dms/clocks
   --at 0.1,0.1,0.8,0.4                            where the clock goes: left, top, width, height in parts of the picture
@@ -19,6 +19,9 @@
   --front                                         nobody in the wallpaper stands before the cards
   --screen DP-1                                   where they go; otherwise the largest
   --plugins mediaCard,appIcons                    of Dux's plugins that belong to this, these are on and the others off
+  --on mediaCard  --off mediaCard                 with keep: only these change. A new card goes where there is room
+  --forget mediaCard                              with keep: takes them out of Dux's settings altogether
+  --look  --look back                             the bar, dock and colours of these dotfiles, or those from before
 
 Cards for software that is not installed are left out. Everything can be moved by hand afterwards: right click
 on the desktop. Running this again puts it all back. Cards whose plugin is off in Dux are left out as well, unless
@@ -27,6 +30,8 @@ you name them.
 import argparse, hashlib, json, os, re, subprocess, sys
 
 HOME = os.path.expanduser('~')
+SAVED = HOME + '/.local/state/dux-dotfiles'  # what install.sh keeps from before
+LOOK = os.path.realpath(__file__ + '/../../../../look.json')
 SETTINGS, PLUGINS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.config/dms/plugin_settings.json', HOME + '/.local/state/dms/session.json'
 # Sizes on a screen 1234 high; others get them scaled. (plugin, name, width, height, least width, least height)
 CARDS = {
@@ -246,8 +251,108 @@ def anchored(place, screen):
             result['anchor' + axis.upper()] = anchor
     return result
 
-def restarted(files):
-    """Dux writes these files when it quits, so they can only be changed while it is stopped."""
+def where(place, screen):
+    """The other way around: (x, y, width, height)"""
+    size = place['width'], place['height']
+    spots = []
+    for axis, own, whole in zip('xy', size, (screen['w'], screen['h'])):
+        at, anchor = place.get(axis, 0), place.get('anchor' + axis.upper(), 'start')
+        spots.append({'start': at, 'end': whole - own - at, 'center': (whole - own) / 2 + at}[anchor])
+    return *spots, *size
+
+def beside(plugin, screen, settings, session, positions):
+    """A place for one more card: where it would go by itself, or else where there is room and it hides least"""
+    card = next(c for c, about in CARDS.items() if about[0] == plugin)
+    full, room = looked(screen, session, settings)[0], edges(settings, screen)
+    taken = [where(positions[i['id']][screen['name']], screen) for i in settings['desktopWidgetInstances']
+             if i.get('enabled', True) and i['widgetType'] != plugin and screen['name'] in positions.get(i['id'], {})]
+    place = arrange(screen, [card], full, False, room)[card]
+    if all(apart(place, t) for t in taken):
+        return place
+    w, h = place[2:]
+    spots = [(x, y, w, h) for y in range(room[1], screen['h'] - room[3] - h + 1, 20) for x in range(room[0], screen['w'] - room[2] - w + 1, 20)]
+    return min((s for s in spots if all(apart(s, t) for t in taken)), key=lambda s: full(*s), default=place)
+
+def wear(look, settings, session):
+    """Sets the look, and writes down what was there. What needs a card or a picture that is not here is left as it is."""
+    path, own = SAVED + '/look.json', {'settings': dict(look['settings']), 'session': {k: os.path.expanduser(v) for k, v in look['session'].items()}}
+    locked = [i for i in own['settings'].pop('lockScreenWidgetInstances', []) if os.path.isdir(f"{HOME}/.config/dms/plugins/{i['widgetType']}")]
+    if locked:
+        own['settings']['lockScreenWidgetInstances'] = locked
+    if not os.path.exists(own['session'].get('wallpaperPath', '')):
+        own['session'].pop('wallpaperPath', None)
+    now = {'settings': settings, 'session': session}
+    if not os.path.exists(path):
+        # After installing everything, what was there before that
+        old = {'settings': load(SAVED + '/files/.config/dms/settings.json') or settings, 'session': load(SAVED + '/files/.local/state/dms/session.json') or session}
+        save(path, {part: {k: old[part].get(k) for k in own[part]} for part in own})
+    for part in own:
+        now[part].update(own[part])
+
+def undress(settings, session):
+    before = load(SAVED + '/look.json')
+    if not before:  # from before that was written down: what everything replaced
+        look = load(LOOK)
+        old = {'settings': load(SAVED + '/files/.config/dms/settings.json'), 'session': load(SAVED + '/files/.local/state/dms/session.json')}
+        if not old['settings']:
+            sys.exit('That look is not on.')
+        before = {part: {k: old[part].get(k) for k in look[part]} for part in look}
+    for part, now in (('settings', settings), ('session', session)):
+        for key, value in before[part].items():
+            if value is None:
+                now.pop(key, None)
+            else:
+                now[key] = value
+
+def change(a):
+    """Some plugins or the look, and nothing else"""
+    plugins, settings, session = load(PLUGINS), load(SETTINGS), load(SESSION)
+    instances, positions = settings.setdefault('desktopWidgetInstances', []), session.setdefault('desktopWidgetInstancePositions', {})
+    for plugin in a.on:
+        plugins.setdefault(plugin, {})['enabled'] = True
+        title = next((c[1] for c in CARDS.values() if c[0] == plugin), None)
+        there = [i for i in instances if i['widgetType'] == plugin]
+        if there and not any(i.get('enabled', True) for i in there):
+            there[0]['enabled'] = True
+        elif title and not there:
+            every, id = screens(), f'dw_{plugin.lower()}_1'
+            screen = every[1] if plugin == 'gamingCard' and every[1:] else every[0]  # never over the game itself
+            place = beside(plugin, screen, settings, session, positions)
+            card = next(c for c, about in CARDS.items() if about[0] == plugin)
+            instances.append({'id': id, 'widgetType': plugin, 'name': title, 'enabled': True, 'config': {
+                **first(card), 'displayPreferences': named(screen), 'background': 'art' if card == 'media' else 'surface',
+                'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0, 'behind': False, **SPECIAL.get(card, {})}})
+            positions[id] = {screen['name']: anchored(place, screen)}
+    for plugin in a.off:
+        plugins.setdefault(plugin, {})['enabled'] = False
+    for plugin in a.forget:
+        plugins.pop(plugin, None)
+        for kind in ('desktopWidgetInstances', 'lockScreenWidgetInstances'):
+            gone = [i['id'] for i in settings.get(kind, []) if i['widgetType'] == plugin]
+            if gone:
+                settings[kind] = [i for i in settings[kind] if i['id'] not in gone]
+            for id in gone:
+                positions.pop(id, None)
+    if a.look == 'back':
+        undress(settings, session)
+    elif a.look:
+        wear(load(a.look) or sys.exit(f'There is no {a.look}'), settings, session)
+        every = screens()
+        set_bars(settings, every[0], every[1:])
+    restarted({SETTINGS: settings, PLUGINS: plugins, SESSION: session}, False)
+    if a.look == 'back':
+        if os.path.exists(SAVED + '/look.json'):
+            os.remove(SAVED + '/look.json')
+
+def restarted(files, start=True):
+    """Dux writes these files when it quits, so they can only be changed while it is stopped. Without start it is only
+    started again if it was running."""
+    if not start and subprocess.run(['systemctl', '--user', 'is-active', '-q', 'dms']).returncode:
+        if subprocess.run(['pgrep', '-u', str(os.getuid()), '-f', r'(^|/)dms run( |$)'], capture_output=True).returncode == 0:
+            sys.exit('Dux was not started by its service dms, so it cannot be stopped for a moment. Quit it, run this again and start it.')
+        for path, data in files.items():
+            save(path, data)
+        return
     subprocess.run(['systemctl', '--user', 'stop', 'dms'], check=True)
     try:
         for path, data in files.items():
@@ -268,8 +373,10 @@ def arguments():
     a.add_argument('--login', type=lambda v: v.split(','))
     a.add_argument('--front', action='store_true')
     a.add_argument('--screen')
-    a.add_argument('--look', nargs='?', const=os.path.realpath(__file__ + '/../../../../look.json'), help='a file with settings for Dux to set as well, usually look.json')
+    a.add_argument('--look', nargs='?', const=LOOK, help='a file with settings for Dux to set as well, usually look.json; or back')
     a.add_argument('--plugins', type=lambda v: v.split(','))
+    for name in ('--on', '--off', '--forget'):
+        a.add_argument(name, type=lambda v: v.split(','), default=[])
     a.add_argument('--print', metavar='PICTURE', help='changes nothing, but prints the places for this wallpaper')
     return a.parse_args()
 
@@ -296,17 +403,22 @@ def shows(at, screen):
     """Whether nearly all of a place is on the screen"""
     return min(at[0] + at[2], screen['w']) - max(at[0], 0) >= 0.8 * at[2] and min(at[1] + at[3], screen['h']) - max(at[1], 0) >= 0.8 * at[3]
 
+SPECIAL = {'gaming': {'showOnOverlay': True, 'clickThrough': True}}
+
+def first(card):
+    """What a card starts with"""
+    return {'media': {'artStyle': 'square', 'showLyrics': True, 'hideWhenIdle': True}, 'ai': {tool: os.path.exists(f'{HOME}/{p}') for tool, p in AI.items()}}.get(card, {})
+
 def set_cards(a, clock, places, settings, positions, plugins):
     """The cards on the desktop: those in places on and there, the others off"""
     instances = {i['id']: i for i in settings['desktopWidgetInstances']}
-    first = {'media': {'artStyle': 'square', 'showLyrics': True, 'hideWhenIdle': True}, 'ai': {tool: os.path.exists(f'{HOME}/{p}') for tool, p in AI.items()}}
-    special = {'clock': face(clock), 'gaming': {'showOnOverlay': True, 'clickThrough': True}}
+    special = {'clock': face(clock), **SPECIAL}
     for card, (plugin, title, *_) in CARDS.items():
         id = f'dw_{plugin.lower()}_1'
         if card in places:
             place, screen = places[card]
             if id not in instances:
-                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first.get(card, {})}
+                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first(card)}
                 settings['desktopWidgetInstances'].append(instances[id])
             instances[id]['config'].update({
                 'displayPreferences': named(screen),
@@ -373,6 +485,8 @@ def set_bars(settings, stage, others):
 
 def main():
     a = arguments()
+    if a.name == 'keep' and (a.on or a.off or a.forget or a.look):
+        return change(a)
     plugins = load(PLUGINS)
     if a.plugins:
         switch(plugins, a.plugins)
@@ -390,8 +504,7 @@ def main():
     settings, session = load(SETTINGS), load(SESSION)
     if a.look:
         look = load(a.look) or sys.exit(f'There is no {a.look}')
-        settings.update(look['settings'])
-        session.update({k: os.path.expanduser(v) for k, v in look['session'].items()})
+        wear(look, settings, session)
     if a.print:
         session.update(wallpaperPath=a.print, perMonitorWallpaper=False)
         settings['wallpaperFillMode'] = 'Fill'

@@ -1,15 +1,22 @@
 #!/bin/bash
 # install.sh           choose what you want; again later to add or remove something
 # install.sh --yes     the same without asking: what is suggested, or what you have
+# install.sh list      what there is, and what of it you have
+# install.sh add NAME...      only this, and nothing else changes; works without installing the rest
+# install.sh remove NAME...   takes only this out again
+# install.sh parts     the menu, for choosing such single things instead of the whole desktop
 # install.sh update    after a git pull; your choices and settings stay
 # install.sh undo      takes everything out and puts back what was there before
 set -euo pipefail
 repo=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 saved=$HOME/.local/state/dux-dotfiles   # what was there before
 pending=$saved/layout                   # what dux-look.service still has to do, in niri
+parts=$saved/parts                      # what is here without the rest, a key on each line
+single=                                 # whether that is how we work now
 dms_files=(.config/dms/settings.json .config/dms/plugin_settings.json .local/state/dms/session.json)
 gtk="@import url(\"file://$XDG_RUNTIME_DIR/dux-glass.css\");"
 ghostty="config-file = ?$XDG_RUNTIME_DIR/dux-ghostty.conf"
+layout=$repo/home/.local/bin/dux-layout
 core=(dux-shell niri matugen cava ghostty inotify-tools wl-clipboard python-numpy grim libxres)
 
 # === What there is to choose ===
@@ -68,7 +75,9 @@ del_depth() {
     find ~/.local/share/dux-depth -mindepth 1 ! -type l -delete
 }
 
-has_look() { grep -qs -e --look "$pending"; }
+has_look() { [ -e "$saved/look.json" ] || grep -qs -e --look "$pending"; }
+add_look() { "$layout" keep --look; }
+del_look() { "$layout" keep --look back; }
 
 has_appIcons() { [ -d ~/.local/share/icons/Tela ] || [ -d /usr/share/icons/Tela ]; }
 # The icons that ~/.local/share/icons/Dux-Apps builds on. Only Dux shows them.
@@ -111,7 +120,14 @@ needs_lone-super() { arch || echo Arch; }
 has_lone-super() { enabled niri-keyd-lonesuper; }
 # These two are patches for one niri, so it is built once with all that is wanted.
 niri_with() { [ -e ~/.config/systemd/user/niri.service.d/smooth.conf ] && [ -e ~/.local/lib/niri-smooth/"$1".patch ]; }
-own_niri() { "$repo/extras/niri/install.sh" ${want[smooth-focus]:+smooth-opacity} ${want[workspaceSlide]:+gap-layers}; }
+own_niri() {
+    local with=()
+    ! patched smooth-focus smooth-opacity || with+=(smooth-opacity)
+    ! patched workspaceSlide gap-layers || with+=(gap-layers)
+    "$repo/extras/niri/install.sh" "${with[@]}"
+}
+# Wanted, or put there with the script in extras/ and so not ours to take away
+patched() { [ -n "${want[$1]}" ] || { [ -n "$single" ] && [ -z "${has[$1]}" ] && niri_with "$2"; }; }
 needs_smooth-focus() { arch || echo Arch; }
 has_smooth-focus() { niri_with smooth-opacity; }
 add_smooth-focus() { own_niri; }
@@ -131,6 +147,7 @@ carried=
 is() { declare -F "$1" > /dev/null; }
 plugin() { [ -d "$repo/home/.config/dms/plugins/$1" ]; }
 picked() { [[ $plugins = *" $1 "* ]] || { is "picked_$1" && "picked_$1"; }; }
+listed() { grep -qxs "$1" "$parts"; }
 installed() { [ "$(readlink ~/.local/bin/dux-layout)" = "$repo/home/.local/bin/dux-layout" ]; }
 # Whether the cards were ever placed, or will be at the next login
 settled() { installed && { [ -e "$pending" ] || grep -qs dw_clockcard_1 ~/.config/dms/settings.json; }; }
@@ -139,7 +156,7 @@ look_around() { # and --yes if nobody is asked
     local row key suggested title text needed
     if [ -e "$pending" ]; then
         plugins=" $(sed 's/.*--plugins //; s/,/ /g' "$pending") "
-    elif settled; then
+    elif settled || [ -s "$parts" ]; then
         plugins=" $(python3 -c 'import json, sys; print(*(k for k, v in json.load(open(sys.argv[1])).items() if v.get("enabled")))' ~/.config/dms/plugin_settings.json || true) "
     fi
     if [ -L "$watcher" ]; then
@@ -154,6 +171,11 @@ look_around() { # and --yes if nobody is asked
         ! is "needs_$key" || needs[$key]=$("needs_$key")
         if ! plugin "$key" || [[ $plugins = *" $key "* ]]; then
             if ! is "has_$key" || "has_$key"; then has[$key]=1; fi
+        fi
+        if [ -n "$single" ]; then # only what we put there is ours to take away
+            if listed "$key"; then has[$key]=1; else has[$key]=; fi
+            want[$key]=${has[$key]}
+            continue
         fi
         [ -z "${needs[$key]}" ] || continue
         want[$key]=${has[$key]}
@@ -304,8 +326,8 @@ dux_defaults() {
     rm -r -- "$t"
 }
 
-# Every file in home/ becomes a link in your home folder. What was there moves to $saved.
-link() {
+# Files of home/, by name on stdin, become links in your home folder. What was there moves to $saved.
+link_these() {
     local f to into
     while read -r f; do
         to=$HOME/$f
@@ -318,7 +340,10 @@ link() {
             mv "$to" "$into/$f"
         fi
         ln -s "$repo/home/$f" "$to"
-    done < <(cd "$repo/home" && find . -type f -printf '%P\n')
+    done
+}
+link() {
+    link_these < <(cd "$repo/home" && find . -type f -printf '%P\n')
     retire # before the link to its unit goes
     links -xtype l -delete # of files that are no longer in the repo
     find ~/.config/dms/plugins -type d -empty -delete
@@ -374,15 +399,17 @@ carry_over() {
 
 # Which plugins are on, and where the cards go if there are new ones. Needs niri's screens, so it may have to wait for a login.
 arrange() {
-    local key on=(addons duxColors) how=keep
-    settled && [ ! -e "$pending" ] && [ -z "${want[look]}" ] || how=scene
+    local key on=(addons duxColors) how=keep look=
+    # Only when it is new: once it is there you may have changed it.
+    [ -z "${want[look]}" ] || { [ -n "${has[look]}" ] && ! grep -qs -e --look "$pending"; } || look=' --look'
+    settled && [ ! -e "$pending" ] && [ -z "$look" ] || how=scene
     for key in "${keys[@]}"; do
         plugin "$key" && [ -n "${want[$key]}" ] || continue
         on+=("$key")
         [[ $key != *Card ]] || [[ $plugins = *" $key "* ]] || how=scene
     done
     [ -z "${want[spotify]}" ] || on+=(spotifyColors)
-    [ -z "${want[look]}" ] || how+=' --look'
+    how+=$look
     mkdir -p "$saved"
     (IFS=,; echo "LAYOUT=$how --plugins ${on[*]:-none}") > "$pending"
     systemctl --user start dux-look
@@ -398,6 +425,7 @@ setup() {
     printf '%s\n' "$banner" "$title" ""
     add_packages
     { settled && [ -z "$carried" ]; } || arranged=1
+    [ ! -e "$parts" ] || must "What was here by itself" join
     installed || must "Remembering your own settings" remember
     must "Files of Dux" dux_defaults
     must "Files and services" link
@@ -424,6 +452,12 @@ setup() {
 }
 
 update() {
+    if ! installed && [ -s "$parts" ]; then
+        single=1; look_around ""
+        must "Files" set_out
+        step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
+        return
+    fi
     installed || { echo "Nothing is installed yet: run install.sh"; exit 1; }
     look_around ""
     # Without a terminal there is nowhere to ask; what needs the password then says what is left to do.
@@ -434,6 +468,241 @@ update() {
     [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
     step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
     [ -z "$carried" ] || step "Arranging the desktop" arrange
+}
+
+# === One thing at a time ===
+# With everything installed, a choice is a plugin to switch on, a service to start and the like. Without that, it also
+# takes its own files, a few lines for niri, and nothing else.
+
+# The folders and files in home/ that a choice needs
+files_of() {
+    local shared=.config/dms/widgets-shared at=.config/dms/plugins/$1
+    [ "$1" != spotify ] || at=.config/dms/plugins/spotifyColors
+    if [ -d "$repo/home/$at" ]; then
+        echo "$at"
+        ! grep -rqs widgets-shared "$repo/home/$at" || echo $shared
+        ! grep -qs '"addon"' "$repo/home/$at/plugin.json" || echo .config/dms/plugins/addons
+    fi
+    case $1 in
+        wallpaperScene) echo .local/share/dux-themes ;;
+        depth) printf '%s\n' .local/bin/dux-{depth,in-niri} .local/share/dux-depth .config/systemd/user/dux-depth.service $shared ;;
+        appIcons) echo .local/share/icons/Dux-Apps ;;
+        cursor) printf '%s\n' .local/bin/dux-{cursor,in-niri} .config/systemd/user/dux-cursor.service ;;
+        windowEffects) printf '%s\n' .local/bin/dux-effect .local/share/dux-colors ;;
+        videoFocus | smooth-focus) echo .config/niri/focus-dim.kdl ;;
+    esac
+}
+# What it needs in niri's config, in the order of our own config.kdl
+niri_of() {
+    local line key lines=(
+        'windowEffects|include optional=true "window-effects.kdl"'
+        'cursor|include optional=true "accent-cursor.kdl"'
+        'workspaceSlide|include optional=true "workspace-motion.kdl"'
+        'videoFocus smooth-focus|include optional=true "focus-dim.kdl"'
+        'videoFocus|include optional=true "video-now.kdl"'
+        'addons|include optional=true "dms/addons.kdl"'
+        'lone-super|binds { Mod+Z hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }; }')
+    for line in "${lines[@]}"; do
+        for key in ${line%%|*}; do
+            [[ " $* " != *" $key "* ]] || { echo "${line#*|}"; break; }
+        done
+    done
+}
+# What it wrote itself, and nobody needs any more
+leftovers_of() {
+    case $1 in
+        windowEffects) printf '%s\n' .config/niri/window-effect{s.kdl,.tpl} .local/state/dux-effect{,.json} ;;
+        workspaceSlide) echo .config/niri/workspace-motion.kdl ;;
+        videoFocus) echo .config/niri/video-now.kdl ;;
+        filesGlass) echo .config/gtk-4.0/dux-glass.css ;;
+        terminalColors) printf '%s\n' .config/btop/themes/dux.theme .config/cava/themes/dux ;;
+    esac
+}
+
+# Makes the files what is wanted, which may be nothing. Only without the rest.
+set_out() {
+    local key link f folder all=() list new gone= fine=1
+    for key in "${keys[@]}"; do [ -z "${want[$key]}" ] || all+=("$key"); done
+    list=$(for key in "${all[@]}"; do files_of "$key"; done | sort -u | while read -r f; do (cd "$repo/home" && find "$f" -type f -not -path '*/__pycache__/*'); done | sort -u)
+    # A plugin has to be off before it goes.
+    while read -r folder; do
+        ! grep -q "^.config/dms/plugins/$folder/" <<< "$list" || continue
+        plugin_off "$folder"
+        gone=1
+    done < <(links -printf '%P\n' | sed -n 's|^dms/plugins/\([^/]*\)/.*|\1|p' | sort -u)
+    [ -z "$gone" ] || sleep 1 # they tidy up with files of their own
+    while read -r link; do
+        f=${link#"$HOME"/}
+        ! grep -qxF "$f" <<< "$list" || continue
+        rm "$link"
+        [ ! -e "$saved/files/$f" ] || mv "$saved/files/$f" "$link" # yours
+    done < <(links -print)
+    [ -z "$list" ] || link_these <<< "$list"
+    find ~/.config/dms/{plugins,widgets-shared} ~/.local/share/dux-{themes,depth,colors} ~/.local/share/icons/Dux-Apps "$saved/files" -type d -empty -delete 2> /dev/null || true
+
+    mkdir -p "$saved"
+    if [ ${#all[@]} = 0 ]; then rm -f "$parts"; else printf '%s\n' "${all[@]}" > "$parts"; fi
+    systemctl --user daemon-reload
+
+    new=$(niri_of "${all[@]}" "$(! grep -q plugins/addons/ <<< "$list" || echo addons)")
+    if [ -n "$new" ]; then
+        [ -e ~/.config/niri/config.kdl ] || { echo "niri has no config yet. Start it once, then try again."; return 1; }
+        niri validate > /dev/null 2>&1 || fine= # which is then not our doing
+        printf '// Written by the install.sh of dux-dotfiles, for what you chose there.\n%s\n' "$new" > ~/.config/niri/dux-parts.kdl
+        add_line ~/.config/niri/config.kdl "$niri_line" '$a'
+        niri validate || [ -z "$fine" ] || { echo "niri does not take this next to your own config, so its part is left out."; leave_niri; return 1; }
+    else
+        leave_niri
+    fi
+    grep -q plugins/addons/ <<< "$list" || rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf}
+    if [ -n "${want[filesGlass]}" ]; then add_line ~/.config/gtk-4.0/gtk.css '@import url("dux-glass.css");' 1i; else leave_gtk; fi
+}
+niri_line='include optional=true "dux-parts.kdl"'
+leave_niri() {
+    [ ! -e ~/.config/niri/config.kdl ] || sed -i --follow-symlinks "\|^$niri_line\$|d" ~/.config/niri/config.kdl
+    rm -f ~/.config/niri/dux-parts.kdl
+}
+leave_gtk() {
+    local css=$HOME/.config/gtk-4.0/gtk.css
+    [ -e "$css" ] || return 0
+    sed -i --follow-symlinks '/^@import url("dux-glass\.css");$/d' "$css"
+    [ -L "$css" ] || grep -q '[^[:space:]]' "$css" || rm "$css" # there only for that line
+}
+# Everything is going to be installed, which brings these lines itself.
+join() { leave_niri; leave_gtk; rm -f "$parts"; }
+# For after the last one is gone. What the cards were set to goes too.
+forget() {
+    local p all=
+    for p in "$repo"/home/.config/dms/plugins/*/; do all+=,$(basename "$p"); done
+    "$layout" keep --forget "${all#,}"
+    rmdir "$saved" 2> /dev/null || true
+}
+
+plugin_on() {
+    local id=$1
+    # A card that was never there needs a place, which only works while Dux stands still for a moment.
+    if { [[ $id != *Card ]] || grep -qs "dw_${id,,}_1" ~/.config/dms/settings.json; } && dms ipc call plugin-scan scan > /dev/null 2>&1; then
+        for _ in {1..20}; do # a new folder is found a moment after the scan
+            case $(dms ipc call plugins enable "$id" 2> /dev/null) in
+                *SUCCESS*) [[ $id != *Card ]] || dms ipc call desktopWidget enable "dw_${id,,}_1" > /dev/null 2>&1 || true
+                           return 0 ;;
+            esac
+            sleep 0.25
+        done
+        echo "Dux does not take $id; see the journal of dms."
+        return 1
+    fi
+    "$layout" keep --on "$id"
+}
+plugin_off() { case $(dms ipc call plugins disable "$1" 2> /dev/null || true) in *SUCCESS*) ;; *) "$layout" keep --off "$1" ;; esac; }
+
+put_in() {
+    if [ -n "$single" ] && grep -qs '"addon"' "$repo/home/.config/dms/plugins/$1/plugin.json" || [ "$1" = spotify ]; then plugin_on addons; fi
+    ! plugin "$1" || plugin_on "$1"
+    ! changes add "$1" || change add "$1"
+}
+take_out() {
+    local f
+    ! plugin "$1" || plugin_off "$1"
+    ! changes del "$1" || change del "$1"
+    [ -n "$single" ] || return 0
+    for f in $(leftovers_of "$1"); do rm -f ~/"$f"; done
+}
+# Of the packages that everything needs, those for what is chosen
+needed_alone() {
+    local key files
+    core=(dux-shell niri)
+    for key in "${keys[@]}"; do
+        [ -n "${want[$key]}" ] || continue
+        files=$(files_of "$key")
+        [[ $files != *widgets-shared* ]] || core+=(cava libxres)
+        [[ $files != *plugins/addons* ]] || core+=(matugen)
+        [ "$key" != cursor ] || core+=(python-numpy inotify-tools)
+        [ "$key" != serversCard ] || core+=(wl-clipboard)
+    done
+}
+# Does what differs between has and want
+carry_out() {
+    local key again=
+    [ -z "$single" ] || needed_alone
+    add_packages
+    for key in "${keys[@]}"; do
+        [ -n "${has[$key]}" ] && [ -z "${want[$key]}" ] || continue
+        step "Without: ${name[$key]}" take_out "$key"
+        [[ $key != @(smooth-focus|workspaceSlide) ]] || again=1
+    done
+    [ -z "$single" ] || must "Files" set_out
+    for key in "${keys[@]}"; do
+        [ -z "${has[$key]}" ] && [ -n "${want[$key]}" ] || continue
+        step "${name[$key]}" put_in "$key"
+        [[ $key != @(smooth-focus|workspaceSlide) ]] || again=1
+    done
+    echo
+    if [ ${#failed[@]} = 0 ]; then echo "${good}Done.$plain"; else echo "${warn}Not everything worked.$plain Why: $log"; fi
+    [ -z "$again" ] || echo "  Log out and in for the niri with your choices."
+}
+
+# A key as you may write it: also its name, or without Card, and without regard for capitals and dashes
+named() {
+    local key asked
+    plainly() { tr -dc '[:alnum:]' <<< "${1,,}"; }
+    asked=$(plainly "$1")
+    for key in "${keys[@]}"; do
+        case $asked in "$(plainly "$key")" | "$(plainly "${key%Card}")" | "$(plainly "${name[$key]}")") echo "$key"; return ;; esac
+    done
+    echo "There is no \"$1\". What there is: install.sh list" >&2
+    return 1
+}
+one_by_one() {
+    local what=$1 key arg asked=(); shift
+    [ $# != 0 ] || { echo "Which one? What there is: install.sh list"; exit 1; }
+    installed || single=1
+    look_around ""
+    for arg in "$@"; do key=$(named "$arg") || exit 1; asked+=("$key"); done
+    # All else stays as it is, also what does not work right now.
+    for key in "${keys[@]}"; do want[$key]=${has[$key]}; done
+    for key in "${asked[@]}"; do
+        if [ "$what" = add ]; then
+            [ -z "${needs[$key]}" ] || { echo "${name[$key]} needs ${needs[$key]}."; exit 1; }
+            # Again, if it does not work any more or was switched off in Dux
+            if is "has_$key" && ! "has_$key" || { plugin "$key" && [[ $plugins != *" $key "* ]]; }; then has[$key]=; fi
+            [ -z "${has[$key]}" ] || echo "  ${name[$key]} is there already."
+            want[$key]=1
+            if [ "$key" = depth ] && [ -z "${want[wallpaperScene]}" ]; then
+                echo "  With ${name[wallpaperScene]}, which shows the depth."
+                want[wallpaperScene]=1
+            fi
+        else
+            [ -n "$single" ] || ! picked "$key" || has[$key]=1
+            [ "$key" != look ] || [ ! -e "$saved/files/.config/dms/settings.json" ] || has[$key]=1
+            [ -n "${has[$key]}" ] || echo "  ${name[$key]} is not there."
+            want[$key]=
+        fi
+    done
+    for key in "${keys[@]}"; do [ "${has[$key]}" = "${want[$key]}" ] || { carry_out; return; }; done
+}
+choose_parts() {
+    ! installed || { echo "Everything is installed already, so choose with install.sh, or install.sh add and remove."; exit 1; }
+    [ -t 0 ] && [ -t 1 ] || { echo "This asks what you want, so it needs a terminal. Without one: install.sh add NAME"; exit 1; }
+    single=1
+    look_around ""
+    menu
+    [ -z "${want[depth]}" ] || want[wallpaperScene]=1
+    carry_out
+}
+list() {
+    local row key state
+    installed || single=1
+    look_around ""
+    for row in "${features[@]}"; do
+        if [[ $row != *'|'* ]]; then printf '\n%s\n' "$main$row$plain"; continue; fi
+        key=${row%%|*}
+        if [ -n "${has[$key]}" ] && { ! plugin "$key" || [[ $plugins = *" $key "* ]]; }; then state="${good}on $plain"; elif [ -n "${needs[$key]}" ]; then state="$subtle– $plain"; else state="${subtle}off$plain"; fi
+        printf '  %s  %-15s %s%s\n' "$state" "$key" "${name[$key]}" "${needs[$key]:+$subtle, needs ${needs[$key]}$plain}"
+    done
+    echo
+    if [ -n "$single" ]; then echo "The rest of dux-dotfiles is not installed; each of these works without it."; fi
+    echo "install.sh add NAME, install.sh remove NAME"
 }
 
 put_back() {
@@ -450,7 +719,7 @@ put_back() {
     done
     # What the services wrote
     rm -rf ~/.config/niri/{window-effects,workspace-motion,video-now}.kdl ~/.config/niri/window-effect.tpl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
-        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style,effect}.json ~/.local/state/dux-effect "$pending"
+        "$saved/look.json" ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style,effect}.json ~/.local/state/dux-effect "$pending"
     rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf} ~/.config/matugen/dms/configs/addon-*.toml
     # What you made stays, next to what is not put back.
     mkdir -p "$saved"
@@ -466,6 +735,13 @@ put_back() {
 
 undo() {
     local key answer
+    if ! installed && [ -s "$parts" ]; then
+        single=1; look_around ""
+        for key in "${keys[@]}"; do want[$key]=; done
+        carry_out
+        [ ${#failed[@]} = 0 ] && step "What Dux remembers of them" forget
+        return
+    fi
     installed || { echo "Nothing is installed."; exit 1; }
     if [ "${1:-}" != --yes ]; then
         read -rp "Take everything out and put your old files back? [y/N] " answer
@@ -475,6 +751,7 @@ undo() {
     [ -z "$(old_policies)" ] && ! picked_spotify || password "what the extras changed outside your home folder"
     want[smooth-focus]='' want[workspaceSlide]=''
     for key in "${keys[@]}"; do
+        [ "$key" != look ] || continue # your own settings come back as a whole
         # What was left half done goes as well.
         if ! changes del "$key" || { ! picked "$key" && ! "has_$key"; }; then continue; fi
         step "Without: ${name[$key]}" change del "$key"
@@ -490,7 +767,10 @@ trap tidy EXIT
 trap 'tidy; trap - EXIT; kill 0' INT
 case ${1:-} in
     '' | --yes) setup "$@" ;;
+    list) list ;;
+    add | remove) one_by_one "$@" ;;
+    parts) choose_parts ;;
     update) update ;;
     undo) undo "${2:-}" ;;
-    *) sed -n '2,5s/^# //p' "$0"; exit 1 ;;
+    *) sed -n '2,9s/^# //p' "$0"; exit 1 ;;
 esac
