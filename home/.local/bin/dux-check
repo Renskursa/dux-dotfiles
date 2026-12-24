@@ -2,19 +2,31 @@
 """dux-check : did a Dux update break any of the widgets?
 
 Runs by itself a little after Dux starts (dux-check.service). It reads Dux's log for errors that come from these
-widgets and tells with a notification, once per kind of trouble. --print shows the result here instead."""
-import json, os, re, subprocess, sys, time
+widgets and add-ons and tells with a notification, once per kind of trouble. --print shows the result here instead."""
+import glob, json, os, re, subprocess, sys, time
 
 HOME = os.path.expanduser('~')
 MEMORY = HOME + '/.local/state/dux-check.json'
-NAMES = {'mediaCard': 'Music card', 'discordCard': 'Discord card', 'clockCard': 'Clock', 'aiCard': 'AI card',
-         'gamesCard': 'Continue playing', 'serversCard': 'Server card', 'gamingCard': 'Gaming card', 'loginCard': 'Login screen',
-         'themeSwitcher': 'Theme picker', 'duxColors': 'Colours beyond Dux', 'videoFocus': 'Video focus', 'appIcons': 'App icons', 'wallpaperScene': 'Wallpaper scene (light, depth, weather)', 'widgets-shared': 'Shared parts of the cards'}
+
+def load(path):
+    try:
+        with open(path) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+def names():
+    """{folder: name} of all that came with the dotfiles"""
+    shipped = glob.glob(glob.escape(os.path.realpath(__file__ + '/../../../.config/dms/plugins')) + '/*/plugin.json')
+    return {'widgets-shared': 'Shared parts of the cards', **{p['id']: p['name'] for p in map(load, shipped) if p}}
 
 def run(*command):
     return subprocess.run(command, capture_output=True, text=True, timeout=30).stdout
 
-def troubles():
+def notify(icon, title, text, *options):
+    subprocess.run(['notify-send', '-a', 'Dux', '-i', icon, *options, title, text], timeout=10)
+
+def troubles(known):
     """{widget: first complaint} from Dux's current run"""
     invocation = run('systemctl', '--user', 'show', 'dms', '-p', 'InvocationID', '--value').strip()
     if not invocation:
@@ -25,36 +37,33 @@ def troubles():
         # A wallpaper without cutouts, or a missing picture, is no fault.
         if not re.match(r'\s*(ERROR|WARN)', line) or re.search(r'Cannot open|File does not exist|of null$', line):
             continue
-        m = re.search(r'component error (\w+)', line) or re.search(r'/\.config/dms/(?:plugins/)?(\w+Card|wallpaperScene|themeSwitcher|videoFocus|appIcons|duxColors|widgets-shared)/', line)
-        if m and m[1] in NAMES:
-            found.setdefault(m[1], line.strip()[:300])
+        named = re.findall(r'component error (\w+)', line) + re.findall(r'/\.config/dms/(?:plugins/)?([\w-]+)/', line)
+        widget = next((n for n in named if n in known), None)
+        if widget:
+            found.setdefault(widget, line.strip()[:300])
     return found
 
-def remembered():
-    try:
-        with open(MEMORY) as f:
-            return json.load(f)
-    except (OSError, ValueError):
-        return {}
+def main():
+    quiet, known = '--print' not in sys.argv, names()
+    version = run('dms', 'version').strip().removeprefix('dms ')
+    if quiet:
+        time.sleep(25)  # until every widget has had its chance
+    now, before = troubles(known), load(MEMORY)
+    if not quiet:
+        print('Dux', version, '- all widgets work' if not now else '')
+        for widget, line in now.items():
+            print(f'{known[widget]}: {line}')
+        sys.exit(bool(now))
 
-version = run('dms', 'version').strip().removeprefix('dms ')
-if '--print' not in sys.argv:
-    time.sleep(25)  # until every widget has had its chance
-now, before = troubles(), remembered()
-if '--print' in sys.argv:
-    print('Dux', version, '- all widgets work' if not now else '')
-    for widget, line in now.items():
-        print(f'{NAMES[widget]}: {line}')
-    sys.exit(bool(now))
+    updated = before.get('version') not in (None, version)
+    if now and (updated or sorted(now) != before.get('broken', [])):
+        notify('dialog-warning', f'Dux {version} broke some widgets' if updated else 'Some Dux widgets have a problem',
+               ', '.join(known[w] for w in now) + '. Details: dux-check --print', '-t', '0')
+    elif updated:
+        notify('dialog-information', f'Dux updated to {version}', 'All widgets still work.')
+    os.makedirs(os.path.dirname(MEMORY), exist_ok=True)
+    with open(MEMORY + '.new', 'w') as f:
+        json.dump({'version': version, 'broken': sorted(now)}, f)
+    os.replace(MEMORY + '.new', MEMORY)
 
-updated = before.get('version') not in (None, version)
-if now and (updated or sorted(now) != before.get('broken', [])):
-    title = f'Dux {version} broke some widgets' if updated else 'Some Dux widgets have a problem'
-    subprocess.run(['notify-send', '-a', 'Dux', '-i', 'dialog-warning', '-t', '0', title,
-                    ', '.join(NAMES[w] for w in now) + '. Details: dux-check --print'], timeout=10)
-elif updated:
-    subprocess.run(['notify-send', '-a', 'Dux', '-i', 'dialog-information', f'Dux updated to {version}', 'All widgets still work.'], timeout=10)
-os.makedirs(os.path.dirname(MEMORY), exist_ok=True)
-with open(MEMORY + '.new', 'w') as f:
-    json.dump({'version': version, 'broken': sorted(now)}, f)
-os.replace(MEMORY + '.new', MEMORY)
+main()
