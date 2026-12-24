@@ -1,6 +1,6 @@
 #!/bin/sh
-# Starts niri for the session (see ~/.config/systemd/user/niri.service.d/smooth.conf): the build with the smooth
-# focus fade when it fits, and the normal niri whenever anything about it is off.
+# Starts niri for the session (see ~/.config/systemd/user/niri.service.d/smooth.conf): the build with our
+# patches when it fits, and the normal niri whenever anything about it is off.
 here=$HOME/.local/lib/niri-smooth
 trying=$HOME/.local/state/niri-smooth-trying
 normal() {

@@ -61,6 +61,13 @@ def effect(*args):
     except (OSError, subprocess.SubprocessError):
         pass
 
+def transition(*args):
+    """The same for how workspaces change, which is a plugin of Dux."""
+    try:
+        subprocess.run(['dms', 'ipc', 'call', 'transition', *args], capture_output=True, timeout=10)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
 def mark(name, state):
     save(CURRENT, {'name': name, 'state': state, 'screens': SCREENS})
     effect('refresh')
@@ -217,6 +224,7 @@ def keep(text):
     save(folder + '/state.json', {**state, 'screens': SCREENS})
     if not shipped(name):
         effect('keep', name)
+        transition('keep', name)
     mark(name, state)
     try:
         photograph(folder + '/preview.jpg')
@@ -225,6 +233,7 @@ def keep(text):
 
 def remove(name):
     effect('forget', name)
+    transition('forget', name)
     if not shipped(name):
         return shutil.rmtree(f'{THEMES}/{name}')
     if os.path.exists(f'{THEMES}/{name}/state.json'):

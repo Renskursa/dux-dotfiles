@@ -12,6 +12,9 @@ Item {
     property var workspaces: []
     readonly property bool present: Quickshell.env("NIRI_SOCKET") !== null && Quickshell.env("NIRI_SOCKET") !== ""
 
+    // Whether it is the niri of extras/workspace-transitions, which keeps a window named dux-gap between two workspaces.
+    property bool gapLayers: false
+
     function activeWorkspace(screenName: string): var {
         return workspaces.find(w => w.output === screenName && w.is_active) ?? null;
     }
@@ -61,6 +64,14 @@ Item {
             windows = windows.map(w => layouts.has(w.id) ? Object.assign({}, w, { layout: layouts.get(w.id) }) : w);
             break;
         }
+        }
+    }
+
+    Process {
+        running: root.present
+        command: ["niri", "msg", "--json", "version"]
+        stdout: StdioCollector {
+            onStreamFinished: root.gapLayers = /"compositor":"[^"]*gap layers/.test(text)
         }
     }
 

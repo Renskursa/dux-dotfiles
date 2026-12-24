@@ -1,0 +1,126 @@
+diff --git a/src/layout/monitor.rs b/src/layout/monitor.rs
+index 53c0606..cea452c 100644
+--- a/src/layout/monitor.rs
++++ b/src/layout/monitor.rs
+@@ -1,3 +1,4 @@
++use std::cell::Cell;
+ use std::cmp::min;
+ use std::iter::zip;
+ use std::rc::Rc;
+@@ -70,6 +71,8 @@ pub struct Monitor<W: LayoutElement> {
+     pub(super) previous_workspace_id: Option<WorkspaceId>,
+     /// In-progress switch between workspaces.
+     pub(super) workspace_switch: Option<WorkspaceSwitch>,
++    /// Workspaces above and below the gap that was crossed last.
++    last_gap: Cell<Option<(WorkspaceId, WorkspaceId)>>,
+     /// Indication where an interactively-moved window is about to be placed.
+     pub(super) insert_hint: Option<InsertHint>,
+     /// Insert hint element for rendering.
+@@ -336,6 +339,7 @@ impl<W: LayoutElement> Monitor<W> {
+             workspaces,
+             active_workspace_idx,
+             previous_workspace_id: None,
++            last_gap: Cell::new(None),
+             insert_hint: None,
+             insert_hint_element: InsertHintElement::new(options.layout.insert_hint),
+             insert_hint_render_loc: None,
+@@ -1370,6 +1374,44 @@ impl<W: LayoutElement> Monitor<W> {
+         self.workspace_size(zoom) + Size::from((0., gap))
+     }
+ 
++    /// Vertical middle of the gap that a workspace switch is crossing, or crossed last.
++    pub fn switch_gap_y(&self) -> Option<f64> {
++        if self.overview_open || self.overview_progress.is_some() {
++            return None;
++        }
++
++        let render_idx = self.workspace_render_idx();
++        let idx = render_idx.floor();
++        if self.workspace_switch.is_some()
++            && idx >= 0.
++            && (0.001..0.999).contains(&(render_idx - idx))
++        {
++            let idx = idx as usize;
++            if let (Some(above), Some(below)) =
++                (self.workspaces.get(idx), self.workspaces.get(idx + 1))
++            {
++                self.last_gap.set(Some((above.id(), below.id())));
++            }
++        }
++
++        let half_gap = self.workspace_gap(1.) / 2.;
++        let geo_of = |id| {
++            zip(self.workspaces.iter(), self.workspaces_render_geo())
++                .find_map(|(ws, geo)| (ws.id() == id).then_some(geo))
++        };
++        let last = self.last_gap.get().and_then(|(above, below)| {
++            geo_of(above)
++                .map(|geo| geo.loc.y + geo.size.h + half_gap)
++                .or_else(|| geo_of(below).map(|geo| geo.loc.y - half_gap))
++        });
++        // Without one it still needs a place on the output, or its client would get no frame callbacks and could not
++        // draw in time for the first switch.
++        last.or_else(|| {
++            let geo = geo_of(self.workspaces[self.active_workspace_idx].id())?;
++            Some(geo.loc.y + geo.size.h + half_gap)
++        })
++    }
++
+     pub fn overview_zoom(&self) -> f64 {
+         let progress = self.overview_progress.as_ref().map(|p| p.value());
+         compute_overview_zoom(&self.options, progress)
+diff --git a/src/niri.rs b/src/niri.rs
+index ec40e01..993c6d2 100644
+--- a/src/niri.rs
++++ b/src/niri.rs
+@@ -4356,6 +4356,28 @@ impl Niri {
+         push_popups_from_layer!(Layer::Overlay);
+         push_normal_from_layer!(Layer::Overlay);
+ 
++        // Then what goes with the gap between workspaces, in the middle of it.
++        if let Some(y) = mon.switch_gap_y() {
++            for (mapped, geo) in self.layers_in_render_order(&layer_map, Layer::Overlay, false) {
++                if mapped.surface().namespace() != GAP_NAMESPACE {
++                    continue;
++                }
++                let size = geo.size.to_f64();
++                let geo = Rectangle::new(Point::from((0., y - size.h / 2.)), size);
++                mapped.render_normal(
++                    ctx.r(),
++                    None,
++                    Point::from((0., 0.)),
++                    XrayPos::default(),
++                    &mut |elem| {
++                        if let Some(elem) = scale_relocate_crop(elem, output_scale, 1., geo) {
++                            push(elem.into());
++                        }
++                    },
++                );
++            }
++        }
++
+         // When rendering above the top layer, we put the regular monitor elements first.
+         // Otherwise, we will render all layer-shell pop-ups and the top layer on top.
+         if mon.render_above_top_layer() {
+@@ -4551,6 +4573,11 @@ impl Niri {
+         push: &mut dyn FnMut(LayerSurfaceRenderElement<R>),
+     ) {
+         for (mapped, geo) in self.layers_in_render_order(layer_map, layer, for_backdrop) {
++            // Drawn elsewhere, see render_inner().
++            if layer == Layer::Overlay && mapped.surface().namespace() == GAP_NAMESPACE {
++                continue;
++            }
++
+             let loc = geo.loc.to_f64();
+             let xray_pos = xray_pos.offset(loc);
+             mapped.render_normal(ctx.r(), ns, loc, xray_pos, push);
+@@ -6480,6 +6507,9 @@ impl ClientData for ClientState {
+     fn disconnected(&self, _client_id: ClientId, _reason: DisconnectReason) {}
+ }
+ 
++/// Overlay layer surfaces with this namespace are drawn on the gap between two workspaces.
++const GAP_NAMESPACE: &str = "dux-gap";
++
+ fn scale_relocate_crop<E: Element>(
+     elem: E,
+     output_scale: Scale<f64>,

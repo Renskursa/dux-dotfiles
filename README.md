@@ -37,6 +37,7 @@ Right click the desktop to move cards or change their settings. For a clock of y
 |---|---|
 | `dux-theme fox` | switch to a theme; without a name it lists them |
 | `dux-effect frost` | how windows open and close, for the theme that is on (each comes with its own); `--all` for every theme, `auto` for their own again, `off`; without a name it lists them |
+| `dms ipc call transition use wave` | how workspaces change, for the theme that is on; `everywhere wave` for every theme, `auto` for their own again, `list` shows them all; needs "Workspace transitions" from the installer |
 | `dux-layout scene` | place everything to suit your screen and wallpaper; also `split` and `minimal` |
 | `--clock` | `digits`, `stacked`, `day`, `dots`, `hands`, `words`, or a file in `~/.config/dms/clocks` such as `Orbit` |
 | `--at 0.1,0.1,0.8,0.4` | where the clock goes: left, top, width, height in parts of the picture |
@@ -98,8 +99,12 @@ Choose these in the installer, or run the `install.sh` of each in `extras/`:
 - `discord`: needed for the Discord card; builds Vencord, which Discord does not allow
 - `chromium`: Chromium, Chrome, Brave and Edge follow the wallpaper's colour, with the setting Dux has for that
 - `spotify`: Spotify follows the wallpaper's colour, from its next start; run it again after a Spotify update
-- `smooth-focus`: niri with a smooth fade when the focus changes
 - `lone-super`: open the launcher by tapping Super
+- `smooth-focus`: niri with a smooth fade when the focus changes
+- `workspace-transitions`: niri that the add-on "Workspace transitions" can draw with; without it that add-on draws nothing
+
+The last two are patches for niri (in `extras/niri`), built together next to the normal one. That takes minutes. After a niri update
+the normal one runs, without them, until you run `~/.local/lib/niri-smooth/rebuild`.
 
 ## Add-ons
 
@@ -125,7 +130,14 @@ go when you switch the add-on off.
 
 The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
 
-The dotfiles use this themselves. The window effects, calm workspaces, Files on glass, the colours for the terminal and Spotify are such plugins.
+The dotfiles use this themselves. The window effects, workspace transitions, Files on glass, the colours for the terminal and Spotify are such plugins.
+
+With workspace transitions (for niri) each theme has its own way to go from one workspace to the next: a line of fire for the fox, ice for
+the arctic fox, the Great Wave for the wave. Its settings choose another one, its speed and strength, and switch off the drawing or the
+movement; Customize (Super+F10, C) switches the drawing off for one theme. Drawing takes a patched niri, because only niri itself knows
+where the workspaces are at the moment they are shown: choose Workspace transitions in the installer. Without it they only move. It also goes along with your fingers on a touchpad if you are in
+the group `input` and have libinput's tools (Arch: `libinput-tools`); it reads the touchpad only. They are in `plugins/workspaceSlide/transition`: a line in
+`styles.js` and a file in `shaders` each, compiled with `shaders/build`. A theme names another with `"transition": "frost"` in its `theme.json`.
 
 So is the keyboard light, for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other
 program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` takes it back.

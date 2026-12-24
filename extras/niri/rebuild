@@ -1,0 +1,32 @@
+#!/bin/bash
+# rebuild : makes the niri with our patches again for the niri that is installed now. Takes a few minutes; used from the next login on.
+#   --all     stop if one of the patches does not fit any more, instead of going on without it
+#   --check   only see whether they fit
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+installed=$(pacman -Q niri); tag=v$(echo "$installed" | sed 's/^niri //; s/-[^-]*$//')
+work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/niri-smooth.XXXXXX")
+trap 'rm -rf -- "${work:?}"' EXIT
+git clone -q --depth 1 --branch "$tag" https://github.com/niri-wm/niri "$work/niri"
+cd "$work/niri"
+features=
+for p in smooth-opacity gap-layers; do # Dux looks for "gap layers" in the version
+    [ -e "$here/$p.patch" ] || continue
+    if patch -Np1 --dry-run -i "$here/$p.patch" > /dev/null; then
+        patch -Np1 -i "$here/$p.patch"
+        features+="${features:+ and }${p/-/ }"
+    else
+        echo "niri $tag changed too much for $p.patch."
+        [ "${1:-}" != --all ] || exit 1
+    fi
+done
+[ -n "$features" ] || { echo "The normal niri keeps running."; exit 1; }
+# Only niri 26.04 needs this one; later versions have it built in.
+if patch -Np1 --dry-run -i "$here/libdisplay-info-0.4.patch" > /dev/null; then patch -Np1 -i "$here/libdisplay-info-0.4.patch"; fi
+[ "${1:-}" = --check ] && { echo "The patches fit niri $tag."; exit 0; }
+NIRI_BUILD_VERSION_STRING="${tag#v} (with $features)" nice -n 15 cargo build --locked --release --features default -j "$(( ($(nproc) * 2 + 2) / 3 ))"
+target/release/niri validate
+strip -o "$here/niri.new" target/release/niri
+mv "$here/niri.new" "$here/niri"
+echo "$installed" > "$here/for-version"
+echo "Done. Log out and in to use it."

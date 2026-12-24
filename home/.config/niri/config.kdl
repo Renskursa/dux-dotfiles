@@ -25,11 +25,17 @@ layout {
     default-column-width { proportion 0.5; }
     border { off; }
     shadow {
-        on
         softness 30
         spread 5
         offset x=0 y=5
     }
+}
+
+// Only what floats has a shadow. Between windows side by side two of them came together, a dark line that showed most
+// while workspaces change.
+window-rule {
+    match is-floating=true
+    shadow { on; }
 }
 
 // Wallpaper sits behind workspaces, also in the overview.
@@ -65,6 +71,8 @@ include optional=true "dms/outputs.kdl"
 // Written by Dux (the plugin "Window effects") and by dux-cursor, from the theme's colours.
 include optional=true "window-effects.kdl"
 include optional=true "accent-cursor.kdl"
+// Written by Dux's plugin "Workspace transitions".
+include optional=true "workspace-motion.kdl"
 // Shows the focused window by fading the others, instead of by an outline. Must stay below Dux's files.
 include optional=true "focus-dim.kdl"
 include optional=true "video-now.kdl"

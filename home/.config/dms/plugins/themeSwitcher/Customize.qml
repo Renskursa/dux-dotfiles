@@ -33,6 +33,10 @@ PanelWindow {
             ]
         },
         {
+            title: "Workspaces",
+            rows: [Niri.gapLayers && SettingsData.getPluginSetting("workspaceSlide", "enabled", false) && { effect: "workspaces", text: "Drawn as they change", icon: "swipe_vertical", preview: "transition" }]
+        },
+        {
             title: "Weather",
             rows: [
                 { effect: "weather", text: info?.sky ? "Weather" : "Weather as it is outside", icon: "partly_cloudy_day" },

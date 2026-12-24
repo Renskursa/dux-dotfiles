@@ -1,0 +1,6 @@
+#!/bin/sh
+# Compiles the drawings after a change. Needs qt6-shadertools.
+cd "$(dirname "$0")" || exit
+for f in *.frag; do
+    PATH=$PATH:/usr/lib/qt6/bin:/usr/lib64/qt6/bin qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$f.qsb" "$f" || exit
+done

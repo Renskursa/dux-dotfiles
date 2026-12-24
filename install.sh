@@ -33,6 +33,7 @@ features=(
     'cursor|on|Cursor in the accent colour|Follows the wallpaper'
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
     'windowEffects|on|Window effects|Windows open and close in fire, frost, rain and more, one for each theme. Choose with dux-effect'
+    'workspaceSlide|off|Workspace transitions|Fire, frost, a great wave: each theme draws its own between two workspaces. Builds its own niri, without which nothing is drawn: takes minutes, and again after each niri update|git cargo=rust clang'
     'filesGlass|on|Files on glass|GNOME Files shows your blurred wallpaper behind it, in the colours of the theme. Leave it out if you use another file manager|nautilus'
     'Extras'
     'chromium|off|Browser colours|Chromium, Chrome, Brave and Edge follow the wallpaper. Switches on the setting of Dux for that'
@@ -108,8 +109,17 @@ picked_spotify() { [ -d ~/.config/spicetify/Themes/Dux ]; }
 needs_keyboardLight() { [ -e /sys/class/leds/asus::kbd_backlight/kbd_rgb_mode ] || echo "an ASUS TUF laptop"; }
 needs_lone-super() { arch || echo Arch; }
 has_lone-super() { enabled niri-keyd-lonesuper; }
+# These two are patches for one niri, so it is built once with all that is wanted.
+niri_with() { [ -e ~/.config/systemd/user/niri.service.d/smooth.conf ] && [ -e ~/.local/lib/niri-smooth/"$1".patch ]; }
+own_niri() { "$repo/extras/niri/install.sh" ${want[smooth-focus]:+smooth-opacity} ${want[workspaceSlide]:+gap-layers}; }
 needs_smooth-focus() { arch || echo Arch; }
-has_smooth-focus() { [ -e ~/.config/systemd/user/niri.service.d/smooth.conf ]; }
+has_smooth-focus() { niri_with smooth-opacity; }
+add_smooth-focus() { own_niri; }
+del_smooth-focus() { own_niri; }
+needs_workspaceSlide() { needs_smooth-focus; }
+has_workspaceSlide() { niri_with gap-layers; }
+add_workspaceSlide() { own_niri; }
+del_workspaceSlide() { own_niri; }
 
 # === What there is now, and what is wanted ===
 declare -A has=() want=() needs=() name=() about=() packages=()
@@ -409,7 +419,7 @@ setup() {
     echo
     [ ! -e "$pending" ] || echo "  Log in to niri; the desktop is arranged there."
     [ -z "${want[discordCard]}" ] || has_discordCard || echo "  The Discord card still needs ~/.local/share/dux-vencord/dist: in Vesktop's settings, Vencord Location."
-    [ "${want[smooth-focus]}" = "${has[smooth-focus]}" ] || echo "  Log out and in for the focus fade."
+    [ "${want[smooth-focus]}${want[workspaceSlide]}" = "${has[smooth-focus]}${has[workspaceSlide]}" ] || echo "  Log out and in for the niri with your choices."
     printf "  $subtle%-10s$plain %s\n" Super+F10 "themes" Super+F1 "shortcuts" "Yours" "~/.config/niri/local.kdl, which updates never touch" "Change" "run this again"
 }
 
@@ -439,7 +449,7 @@ put_back() {
         [ ! -e "$app/settings/quickCss.css" ] || sed -i '/kept by dux-colors/d' "$app/settings/quickCss.css"
     done
     # What the services wrote
-    rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/niri/window-effect.tpl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
+    rm -rf ~/.config/niri/{window-effects,workspace-motion,video-now}.kdl ~/.config/niri/window-effect.tpl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
         ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style,effect}.json ~/.local/state/dux-effect "$pending"
     rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf} ~/.config/matugen/dms/configs/addon-*.toml
     # What you made stays, next to what is not put back.
@@ -463,6 +473,7 @@ undo() {
     fi
     look_around ""
     [ -z "$(old_policies)" ] && ! picked_spotify || password "what the extras changed outside your home folder"
+    want[smooth-focus]='' want[workspaceSlide]=''
     for key in "${keys[@]}"; do
         # What was left half done goes as well.
         if ! changes del "$key" || { ! picked "$key" && ! "has_$key"; }; then continue; fi
