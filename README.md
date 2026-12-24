@@ -147,7 +147,7 @@ The niri config here already has the one line this needs. With Hyprland or Mango
 
 The dotfiles use this themselves. The window effects, calm workspaces, Files on glass, the colours for the terminal and Spotify are such plugins.
 
-With calm workspaces (for niri) they glide past without a bounce, and the living wallpaper stays where it is. That works with any niri.
+With calm workspaces (for niri) they glide past without a bounce, and the living wallpaper stays where it is, with its clock. That works with any niri.
 
 Workspace transitions are a plugin by themselves, with or without that. Each theme then has its own way to go from one workspace to the next: a line of fire for the fox, ice for
 the arctic fox, the Great Wave for the wave. Its settings choose another one, its speed and strength, and switch off the drawing or the

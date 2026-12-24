@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.Modules.Plugins
 import "../../widgets-shared"
+import "../../widgets-shared/tools"
 import "../../widgets-shared/tools/Files.js" as Files
 
 // A clock on the card that the other widgets use, or without one behind whoever is in the wallpaper.
@@ -38,6 +39,9 @@ DesktopPluginComponent {
     onShowWeatherChanged: holdWeather(showWeather)
     Component.onCompleted: holdWeather(showWeather)
     Component.onDestruction: holdWeather(false)
+
+    // Behind whoever is in the wallpaper, or over their head: it is part of the picture.
+    Pinned { panel: root.lockScreen ? null : root.panel; scene: behind.scene }
 
     // What the faces show.
     readonly property date date: clock.date

@@ -31,6 +31,7 @@ Item {
 
     readonly property bool active: !lockScreen && Scene.shows(name) // drawn by the scene plugin
     readonly property bool inLayers: active && info !== null
+    property bool shown: false // set by the scene plugin, once the layers are there
     readonly property bool covered: Niri.covered(name, full.width, full.height)
     readonly property bool still: Game.playing || covered
     readonly property bool lit: inLayers && on("light") && !!info.light

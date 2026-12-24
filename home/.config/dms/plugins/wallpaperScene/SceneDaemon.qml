@@ -112,8 +112,11 @@ Item {
 
             mask: Region {} // the mouse is for Pointer.qml
 
+            Binding { target: window.scene; property: "shown"; value: window.visible && picture.complete }
+
             // Without layers for this wallpaper there is still the weather.
             Item {
+                id: picture
                 anchors.fill: parent
                 readonly property bool complete: !(window.scene?.inLayers ?? false) || (wall.status === Image.Ready && front.ready)
                 opacity: complete ? 1 : 0
