@@ -3,8 +3,9 @@
 
   dux-colors          once
   dux-colors watch    keep following (dux-colors.service runs this, in niri only)
+  dux-colors effect   only the window effect, after dux-effect changed it
 
-  niri's window effect    ~/.config/niri/window-effects.kdl
+  niri's window effect    ~/.config/niri/window-effects.kdl, the one dux-effect chose
   Files (glass)           ~/.config/gtk-4.0/dux-glass.css, read through a link that only exists while Dux runs
   Discord                 with Vesktop or Vencord: refreshes the theme Dux writes, through one line in Quick CSS
   Spotify                 after extras/spotify/install.sh; shows after Spotify's next start
@@ -18,6 +19,7 @@ import json, os, re, shutil, signal, subprocess, sys, zlib
 HOME = os.path.expanduser('~')
 HERE = HOME + '/.local/share/dux-colors'
 COLORS = HOME + '/.cache/dms/dms-colors.json'
+EFFECT = HOME + '/.local/state/dux-effect'  # the name of one in effects/, or 'off'
 
 SPOTIFY = next((p for p in ('/opt/spotify', '/usr/share/spotify', HOME + '/.local/share/spotify-launcher/install/usr/share/spotify') if os.path.isdir(p)), '/opt/spotify')
 SPICETIFY = shutil.which('spicetify') or HERE + '/spicetify-cli/spicetify'
@@ -46,17 +48,26 @@ def palette(mode=None):
     return data['colors'][mode or data.get('mode', 'dark')]
 
 def window_effect(c):
-    with open(HERE + '/dissolve.glsl') as f:
+    """The effect chosen with dux-effect, with the wallpaper's accent in it."""
+    try:
+        with open(EFFECT) as f:
+            name = f.read().strip() or 'dissolve'
+    except FileNotFoundError:
+        name = 'dissolve'
+    target = HOME + '/.config/niri/window-effects.kdl'
+    if name == 'off':
+        write(target, '// dux-effect is off: windows open and close as Dux has set.\n')
+        return
+    with open(f'{HERE}/effects/{name}.glsl') as f:
         shader = f.read()
     r, g, b = (int(c['primary'][i:i + 2], 16) / 255 for i in (1, 3, 5))
     shader = shader.replace('ACCENT', f'{r:.3f}, {g:.3f}, {b:.3f}').rstrip()
-    def block(name, function, gone, ms):
-        return (f'    {name} {{\n        duration-ms {ms}\n        curve "linear"\n        custom-shader r"\n{shader}\n\n'
-                f'vec4 {function}(vec3 coords_geo, vec3 size_geo) {{\n    return dux_dissolve(coords_geo, size_geo, {gone});\n}}\n"\n    }}\n')
-    write(HOME + '/.config/niri/window-effects.kdl',
-          '// Written by dux-colors from ~/.local/share/dux-colors/dissolve.glsl. Remove its include line in config.kdl to turn it off.\nanimations {\n'
-          + block('window-open', 'open_color', '1.0 - niri_clamped_progress', 260)
-          + block('window-close', 'close_color', 'niri_clamped_progress', 280) + '}\n')
+    blocks = ''
+    for kind in ('open', 'close'):
+        said = re.search(rf'^// {kind}: (\d+) ([a-z-]+)$', shader, re.M)
+        ms, curve = said.groups() if said else ('300', 'linear')
+        blocks += f'    window-{kind} {{\n        duration-ms {ms}\n        curve "{curve}"\n        custom-shader r#"\n{shader}\n"#\n    }}\n'
+    write(target, f'// Written by dux-colors: the effect "{name}". Change it with dux-effect.\nanimations {{\n{blocks}}}\n')
 
 # These apps stay dark in a light theme, or their own pale text would end up on a pale background.
 
@@ -165,6 +176,12 @@ def follow():
 if __name__ == '__main__':
     if sys.argv[1:] == ['spotify']:
         sys.exit(patch_spotify())
+    if sys.argv[1:] == ['effect']:
+        try:
+            window_effect(palette())
+        except (OSError, ValueError, KeyError) as e:
+            print('The effect comes with the next colours:', repr(e), file=sys.stderr)
+        sys.exit()
     follow()
     if sys.argv[1:] == ['watch']:
         signal.signal(signal.SIGTERM, lambda *_: sys.exit())

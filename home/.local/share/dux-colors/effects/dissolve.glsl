@@ -1,3 +1,7 @@
+// Dissolve: windows spread from their middle and leave the same way, with a thin edge in the accent.
+// open: 260 linear
+// close: 280 linear
+
 // A window spreads from its middle and leaves the same way, along a soft uneven front with a thin edge in
 // the accent colour.
 float dux_hash(vec2 p) {
@@ -33,4 +37,12 @@ vec4 dux_dissolve(vec3 coords_geo, vec3 size_geo, float gone) {
     float edge = smoothstep(0.035, 0.0, abs(n - line)) * smoothstep(0.0, 0.2, gone) * smoothstep(1.0, 0.75, gone);
     vec4 accent = vec4(ACCENT, 1.0);
     return color * shown + accent * edge * 0.4 * (1.0 - shown) * color.a;
+}
+
+vec4 open_color(vec3 coords_geo, vec3 size_geo) {
+    return dux_dissolve(coords_geo, size_geo, 1.0 - niri_clamped_progress);
+}
+
+vec4 close_color(vec3 coords_geo, vec3 size_geo) {
+    return dux_dissolve(coords_geo, size_geo, niri_clamped_progress);
 }

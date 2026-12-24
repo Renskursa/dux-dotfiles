@@ -36,6 +36,7 @@ Right click the desktop to move cards or change their settings. For a clock of y
 | | |
 |---|---|
 | `dux-theme fox` | switch to a theme; without a name it lists them |
+| `dux-effect pixelate` | how windows open and close: `dissolve`, `pixelate`, `burn` or `off`; without a name it lists them |
 | `dux-layout scene` | place everything to suit your screen and wallpaper; also `split` and `minimal` |
 | `--clock` | `digits`, `stacked`, `day`, `dots`, `hands`, `words`, or a file in `~/.config/dms/clocks` such as `Orbit` |
 | `--at 0.1,0.1,0.8,0.4` | where the clock goes: left, top, width, height in parts of the picture |
@@ -110,6 +111,7 @@ Choose these in the installer, or run the `install.sh` of each in `extras/`:
 | `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |
 | `home/.local/share/dux-themes/` | one folder per theme; `theme.json` says how it is laid out and can give it its own bar, dock, corners and colours: `dux-theme --help` |
 | `home/.local/bin/` | the commands above; each explains itself at the top |
+| `home/.local/share/dux-colors/effects/` | one file per window effect; put your own in `~/.local/share/dux-colors/effects/` and `dux-effect` lists it, see `dux-effect --help` |
 | `~/.local/share/icons/Dux-Apps/apps/` | icons that Dux shows in place of an app's own; the rest come from Tela |
 | `~/.config/dux-colors/` | programs you put here run with the new colours after every change |
 
@@ -118,7 +120,9 @@ Restart Dux to see a change: `systemctl --user restart dms`.
 ## Licence
 
 GPL-3.0-or-later. The other pictures are public domain or CC0, from Wikimedia Commons. The cursor is made from
-[Bibata](https://github.com/ful1e5/Bibata_Cursor), the app icons are [Tela](https://github.com/vinceliuice/Tela-icon-theme).
+[Bibata](https://github.com/ful1e5/Bibata_Cursor), the app icons are [Tela](https://github.com/vinceliuice/Tela-icon-theme). The window effects `pixelate` and `burn` are adapted from
+[liixini/shaders](https://github.com/liixini/shaders) and [nirimation](https://github.com/Xansidev/nirimation), both
+[MIT](home/.local/share/dux-colors/effects/LICENSE.MIT).
 
 Not under that licence, in the theme Spear: Old School:
 

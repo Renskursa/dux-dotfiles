@@ -1,0 +1,52 @@
+#!/usr/bin/env python3
+"""How windows open and close.
+
+  dux-effect            the effects there are, * on the one in use
+  dux-effect NAME       switches to one
+  dux-effect off        none of these: windows move as Dux has set
+
+Each effect is a file in ~/.local/share/dux-colors/effects, and one you put there shows up in the list. It holds niri's
+custom shader functions open_color and close_color, after three lines that say what it is and how long each takes:
+
+  // Fade: windows fade.
+  // open: 200 linear
+  // close: 200 linear
+
+The word ACCENT becomes the wallpaper's accent colour as three numbers: vec3(ACCENT).
+"""
+import os, subprocess, sys
+
+HOME = os.path.expanduser('~')
+FOLDER = HOME + '/.local/share/dux-colors/effects'
+STATE = HOME + '/.local/state/dux-effect'
+
+effects = sorted(name[:-5] for name in os.listdir(FOLDER) if name.endswith('.glsl'))
+
+
+def about(name):
+    with open(f'{FOLDER}/{name}.glsl') as f:
+        return f.readline().lstrip('/ ').strip().split(': ', 1)[-1]
+
+
+def chosen():
+    try:
+        with open(STATE) as f:
+            return f.read().strip() or 'dissolve'
+    except FileNotFoundError:
+        return 'dissolve'
+
+
+args = sys.argv[1:]
+if not args:
+    now = chosen()
+    for name in effects + ['off']:
+        print(f"{'*' if name == now else ' '} {name:12} {about(name) if name != 'off' else 'none of these'}")
+elif len(args) == 1 and args[0] in effects + ['off']:
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE, 'w') as f:
+        f.write(args[0] + '\n')
+    subprocess.run([os.path.dirname(os.path.realpath(__file__)) + '/dux-colors', 'effect'], check=True)
+elif args[0] in ('-h', '--help'):
+    print(__doc__.strip())
+else:
+    sys.exit(f"No effect called {' '.join(args)}. There are: {', '.join(effects + ['off'])}")

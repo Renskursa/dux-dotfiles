@@ -32,6 +32,7 @@ features=(
     'appIcons|on|Matching app icons|In the bar, dock and launcher|git'
     'cursor|on|Cursor in the accent colour|Follows the wallpaper'
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
+    'effects|on|Window effects|Windows open and close in a dissolve, pixels or fire. Choose which with dux-effect'
     'Extras'
     'chromium|off|Browser colours|Chromium, Chrome and Brave follow the wallpaper, through a policy in /etc'
     'spotify|off|Spotify colours|Spotify follows the wallpaper, from its next start. Restarts it; choose this again after a Spotify update'
@@ -57,6 +58,10 @@ del_depth() {
 }
 
 has_look() { grep -qs -e --look "$pending"; }
+
+has_effects() { installed && [ "$(cat ~/.local/state/dux-effect 2> /dev/null)" != off ]; }
+add_effects() { ~/.local/bin/dux-effect dissolve; }
+del_effects() { ~/.local/bin/dux-effect off; }
 
 has_appIcons() { [ -d ~/.local/share/icons/Tela ] || [ -d /usr/share/icons/Tela ]; }
 # The icons that ~/.local/share/icons/Dux-Apps builds on. Only Dux shows them.
@@ -371,7 +376,7 @@ put_back() {
     done
     # What the services wrote
     rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
-        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json "$pending"
+        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json ~/.local/state/dux-effect "$pending"
     # What you made stays, next to what is not put back.
     mkdir -p "$saved"
     for f in "${dms_files[@]}" .local/share/dux-themes; do
