@@ -125,7 +125,10 @@ go when you switch the add-on off.
 
 The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
 
-The dotfiles use this themselves. The window effects, Files on glass, the colours for the terminal and Spotify are such plugins.
+The dotfiles use this themselves. The window effects, calm workspaces, Files on glass, the colours for the terminal and Spotify are such plugins.
+
+So is the keyboard light, for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other
+program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` takes it back.
 
 ## Change it
 

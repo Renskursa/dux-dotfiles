@@ -1,0 +1,15 @@
+{
+    "id": "keyboardLight",
+    "name": "Keyboard light",
+    "description": "The keyboard lights up in the theme's colour, and makes way for any other program that sets it. For ASUS TUF laptops whose keyboard has one colour",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["addon"],
+    "dependencies": ["openrgb"],
+    "component": "./Addon.qml",
+    "settings": "./Settings.qml",
+    "icon": "keyboard",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process", "settings_read", "settings_write"]
+}

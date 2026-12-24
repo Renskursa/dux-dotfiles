@@ -105,6 +105,7 @@ spotify_apps() { ls -d {/opt,/usr/share,~/.local/share/spotify-launcher/install/
 needs_spotify() { [ -n "$(spotify_apps)" ] || echo Spotify; }
 has_spotify() { picked_spotify && [ ! -e "$(spotify_apps)/xpui.spa" ]; } # which is back after an update
 picked_spotify() { [ -d ~/.config/spicetify/Themes/Dux ]; }
+needs_keyboardLight() { [ -e /sys/class/leds/asus::kbd_backlight/kbd_rgb_mode ] || echo "an ASUS TUF laptop"; }
 needs_lone-super() { arch || echo Arch; }
 has_lone-super() { enabled niri-keyd-lonesuper; }
 needs_smooth-focus() { arch || echo Arch; }
