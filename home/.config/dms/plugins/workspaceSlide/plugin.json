@@ -1,0 +1,13 @@
+{
+    "id": "workspaceSlide",
+    "name": "Calm workspaces",
+    "description": "Workspaces glide past without a bounce, over a wallpaper that stays where it is. For niri",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["addon"],
+    "component": "./Addon.qml",
+    "icon": "swipe_vertical",
+    "requires_dms": ">=2.2.0",
+    "permissions": []
+}
