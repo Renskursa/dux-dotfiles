@@ -2,8 +2,6 @@
 // open: 260 linear
 // close: 280 linear
 
-// A window spreads from its middle and leaves the same way, along a soft uneven front with a thin edge in
-// the accent colour.
 float dux_hash(vec2 p) {
     vec3 q = fract(vec3(p.xyx) * 0.1031);
     q += dot(q, q.yzx + 33.33);
@@ -34,7 +32,7 @@ vec4 dux_dissolve(vec3 coords_geo, vec3 size_geo, float gone) {
     const float soft = 0.2;
     float line = mix(-0.17 - soft, 1.17 + soft, gone);
     float shown = smoothstep(line - soft, line + soft, n);
-    float edge = smoothstep(0.035, 0.0, abs(n - line)) * smoothstep(0.0, 0.2, gone) * smoothstep(1.0, 0.75, gone);
+    float edge = (1.0 - smoothstep(0.0, 0.035, abs(n - line))) * smoothstep(0.0, 0.2, gone) * (1.0 - smoothstep(0.75, 1.0, gone));
     vec4 accent = vec4(ACCENT, 1.0);
     return color * shown + accent * edge * 0.4 * (1.0 - shown) * color.a;
 }

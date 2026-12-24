@@ -32,7 +32,7 @@ features=(
     'appIcons|on|Matching app icons|In the bar, dock and launcher|git'
     'cursor|on|Cursor in the accent colour|Follows the wallpaper'
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
-    'windowEffects|on|Window effects|Windows open and close in a dissolve, pixels or fire. Choose which with dux-effect'
+    'windowEffects|on|Window effects|Windows open and close in fire, frost, rain and more, one for each theme. Choose with dux-effect'
     'filesGlass|on|Files on glass|GNOME Files shows your blurred wallpaper behind it, in the colours of the theme. Leave it out if you use another file manager|nautilus'
     'Extras'
     'chromium|off|Browser colours|Chromium, Chrome, Brave and Edge follow the wallpaper. Switches on the setting of Dux for that'
@@ -439,7 +439,7 @@ put_back() {
     done
     # What the services wrote
     rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/niri/window-effect.tpl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
-        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json ~/.local/state/dux-effect "$pending"
+        ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style,effect}.json ~/.local/state/dux-effect "$pending"
     rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf} ~/.config/matugen/dms/configs/addon-*.toml
     # What you made stays, next to what is not put back.
     mkdir -p "$saved"

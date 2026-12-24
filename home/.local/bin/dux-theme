@@ -54,8 +54,16 @@ def save(path, data):
 # From ThemeDaemon.qml; without it, those that there were
 SCREENS = json.loads(os.environ.get('DUX_SCREENS') or 'null') or load(CURRENT).get('screens', {})
 
+def effect(*args):
+    """The window effect goes with the theme; dux-effect knows which."""
+    try:
+        subprocess.run([HOME + '/.local/bin/dux-effect', *args], capture_output=True, timeout=20)
+    except (OSError, subprocess.SubprocessError):
+        pass
+
 def mark(name, state):
     save(CURRENT, {'name': name, 'state': state, 'screens': SCREENS})
+    effect('refresh')
 
 def fitted(state):
     """The places in it for the screens there are now, where those had another size"""
@@ -177,6 +185,7 @@ def use(name):
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
         state['settings'][key] = sorted(there.values(), key=lambda i: i['widgetType'] != 'loginCard')  # the first is on top
     state['session'][PLACES] = {**load(SESSION).get(PLACES, {}), **state['session'][PLACES]}
+    effect('prepare', name)
     print(json.dumps({**state, 'name': name}))
 
 def photograph(path):
@@ -206,6 +215,8 @@ def keep(text):
     if not os.path.exists(SHARED):
         save(SHARED, state['style'])
     save(folder + '/state.json', {**state, 'screens': SCREENS})
+    if not shipped(name):
+        effect('keep', name)
     mark(name, state)
     try:
         photograph(folder + '/preview.jpg')
@@ -213,6 +224,7 @@ def keep(text):
         pass  # the wallpaper does as a picture
 
 def remove(name):
+    effect('forget', name)
     if not shipped(name):
         return shutil.rmtree(f'{THEMES}/{name}')
     if os.path.exists(f'{THEMES}/{name}/state.json'):

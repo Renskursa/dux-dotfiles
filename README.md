@@ -36,7 +36,7 @@ Right click the desktop to move cards or change their settings. For a clock of y
 | | |
 |---|---|
 | `dux-theme fox` | switch to a theme; without a name it lists them |
-| `dux-effect pixelate` | how windows open and close: `dissolve`, `pixelate`, `burn` or `off`; without a name it lists them |
+| `dux-effect frost` | how windows open and close, for the theme that is on (each comes with its own); `--all` for every theme, `auto` for their own again, `off`; without a name it lists them |
 | `dux-layout scene` | place everything to suit your screen and wallpaper; also `split` and `minimal` |
 | `--clock` | `digits`, `stacked`, `day`, `dots`, `hands`, `words`, or a file in `~/.config/dms/clocks` such as `Orbit` |
 | `--at 0.1,0.1,0.8,0.4` | where the clock goes: left, top, width, height in parts of the picture |

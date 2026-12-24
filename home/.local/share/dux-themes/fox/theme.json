@@ -1,1 +1,1 @@
-{"title": "Fox", "light": false, "layout": "scene --login 0.82,0.86,expressive --clock 'Either Side' --media strip --cards clock,media,games,servers --at 0,0.2,1,0.49"}
+{"title": "Fox", "light": false, "effect": "burn", "layout": "scene --login 0.82,0.86,expressive --clock 'Either Side' --media strip --cards clock,media,games,servers --at 0,0.2,1,0.49"}

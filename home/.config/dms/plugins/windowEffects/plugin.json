@@ -1,7 +1,7 @@
 {
     "id": "windowEffects",
     "name": "Window effects",
-    "description": "Windows open and close in a dissolve, pixels or fire, in the theme's accent. Choose which with dux-effect. For niri",
+    "description": "Each theme has its own way for windows to open and close, in its accent. Choose another with dux-effect. For niri",
     "version": "1.0.0",
     "author": "Renskursa",
     "type": "daemon",

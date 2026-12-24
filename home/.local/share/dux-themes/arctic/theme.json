@@ -1,5 +1,6 @@
 {
  "title": "Arctic Fox",
  "light": true,
+ "effect": "frost",
  "layout": "scene --login 0.66,0.72,pill --clock hands --media strip --cards clock,media"
 }

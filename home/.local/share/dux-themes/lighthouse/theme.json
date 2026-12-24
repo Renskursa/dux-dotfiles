@@ -1,1 +1,1 @@
-{"title": "Lighthouse", "light": false, "layout": "scene --login 0.22,0.74,ring --clock Lighthouse --media tall"}
+{"title": "Lighthouse", "light": false, "effect": "beam", "layout": "scene --login 0.22,0.74,ring --clock Lighthouse --media tall"}

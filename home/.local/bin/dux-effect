@@ -2,9 +2,14 @@
 """How windows open and close.
 
   dux-effect            the effects there are, * on the one in use
-  dux-effect NAME       switches to one
+  dux-effect NAME       switches to one, for the theme that is on
+  dux-effect NAME --all switches to one for every theme
+  dux-effect auto       each theme has its own again
   dux-effect off        none of these: windows move as Dux has set
   dux-effect refresh    puts the chosen one together again (the plugin does this itself when Dux starts)
+
+A theme names its own in theme.json: "effect": "frost". What you choose while it is on stays with it. Desktops whose theme
+names none, such as the ones you save, use the last one you chose without a theme, or with --all.
 
 On and off is Dux's plugin "Window effects", also in Dux's settings under Plugins.
 
@@ -22,7 +27,11 @@ import json, os, re, subprocess, sys, time
 HOME = os.path.expanduser('~')
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or HOME + '/.config'
 FOLDER = HOME + '/.local/share/dux-colors/effects'
-STATE = HOME + '/.local/state/dux-effect'
+THEMES = HOME + '/.local/share/dux-themes'
+CURRENT = HOME + '/.local/state/dux-theme.json'  # from dux-theme: which theme is on
+STATE = HOME + '/.local/state/dux-effect'        # the one for desktops whose theme names none
+PICKED = HOME + '/.local/state/dux-effect.json'  # what you chose: { "all": name, "themes": { theme: name } }
+RENDERED = CONFIG + '/niri/window-effects.kdl'
 TEMPLATE = CONFIG + '/niri/window-effect.tpl'  # what Dux fills in, see the plugin's matugen.toml
 PLUGIN = 'windowEffects'
 ACCENT = ', '.join('{{colors.primary.default.%s}}.0 / 255.0' % part for part in ('red', 'green', 'blue'))
@@ -30,26 +39,30 @@ ACCENT = ', '.join('{{colors.primary.default.%s}}.0 / 255.0' % part for part in 
 effects = sorted(name[:-5] for name in os.listdir(FOLDER) if name.endswith('.glsl'))
 
 
-def about(name):
-    with open(f'{FOLDER}/{name}.glsl') as f:
-        return f.readline().lstrip('/ ').strip().split(': ', 1)[-1]
-
-
-def chosen():
+def read(path):
     try:
-        with open(STATE) as f:
-            name = f.read().strip()
-    except FileNotFoundError:
-        name = ''
-    return name if name in effects else 'dissolve'
+        with open(path) as f:
+            return f.read()
+    except OSError:
+        return ''
 
 
-def enabled():
+def load(path):
     try:
-        with open(CONFIG + '/dms/plugin_settings.json') as f:
-            return bool(json.load(f)[PLUGIN]['enabled'])
-    except (OSError, ValueError, KeyError, TypeError):
+        return json.loads(read(path))
+    except ValueError:
+        return {}
+
+
+def save(path, text):
+    """Returns whether that changed the file."""
+    if read(path) == text:
         return False
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path + '.new', 'w') as f:
+        f.write(text)
+    os.replace(path + '.new', path)
+    return True
 
 
 def dms(*args):
@@ -60,60 +73,115 @@ def dms(*args):
         return ''
 
 
-def switch(how):
-    dms('plugin-scan', 'scan')
-    for _ in range(20):  # a new folder is found a moment after the scan
-        if 'SUCCESS' in dms('plugins', how, PLUGIN):
-            return True
-        time.sleep(0.25)
-    return False
+def theme():
+    return load(CURRENT).get('name') or ''
 
 
-def compose():
-    """Writes the chosen effect as a template for Dux. Returns whether it changed."""
-    name = chosen()
-    with open(f'{FOLDER}/{name}.glsl') as f:
-        shader = f.read().replace('ACCENT', ACCENT).rstrip()
+def about(of):
+    return load(f'{THEMES}/{of}/theme.json') if of else {}
+
+
+def enabled():
+    return bool(load(CONFIG + '/dms/plugin_settings.json').get(PLUGIN, {}).get('enabled'))
+
+
+def chosen(of=None):
+    """The effect of a theme, or of the one that is on."""
+    of = theme() if of is None else of
+    picked = load(PICKED)
+    wishes = picked.get('themes', {}).get(of), picked.get('all'), about(of).get('effect'), read(STATE).strip()
+    return next((name for name in wishes if name in effects), 'dissolve')
+
+
+def rendered():
+    """The effect in niri's file, which Dux wrote."""
+    said = re.search(r'the effect "([^"]+)"', read(RENDERED).split('\n', 1)[0])
+    return said and said[1]
+
+
+def pick(name, of=None, everywhere=False):
+    of = theme() if of is None else of
+    picked = {'all': name} if everywhere else load(PICKED)
+    if everywhere or not of:
+        save(STATE, name + '\n')
+    if of and not everywhere:
+        picked.setdefault('themes', {})[of] = name
+    elif not everywhere:
+        picked.pop('all', None)
+    save(PICKED, json.dumps(picked) + '\n')
+
+
+def forget(of):
+    picked = load(PICKED)
+    if picked.get('themes', {}).pop(of, None):
+        save(PICKED, json.dumps(picked) + '\n')
+
+
+def compose(of=None):
+    """Writes a theme's effect as a template for Dux. Returns whether it changed."""
+    name = chosen(of)
+    shader = read(f'{FOLDER}/{name}.glsl').replace('ACCENT', ACCENT).rstrip()
     blocks = ''
     for kind in ('open', 'close'):
         said = re.search(rf'^// {kind}: (\d+) ([a-z-]+)$', shader, re.M)
         ms, curve = said.groups() if said else ('300', 'linear')
         blocks += f'    window-{kind} {{\n        duration-ms {ms}\n        curve "{curve}"\n        custom-shader r#"\n{shader}\n"#\n    }}\n'
-    text = f'// Written by Dux from the effect "{name}". Change it with dux-effect.\nanimations {{\n{blocks}}}\n'
-    try:
-        with open(TEMPLATE) as f:
-            if f.read() == text:
-                return False
-    except OSError:
-        pass
-    os.makedirs(os.path.dirname(TEMPLATE), exist_ok=True)
-    with open(TEMPLATE + '.new', 'w') as f:
-        f.write(text)
-    os.replace(TEMPLATE + '.new', TEMPLATE)
-    return True
+    return save(TEMPLATE, f'// Written by Dux from the effect "{name}". Change it with dux-effect.\nanimations {{\n{blocks}}}\n')
 
 
-args = sys.argv[1:]
-if not args:
+def refresh():
+    # Dux skips a theme with the same wallpaper, so what it wrote can be behind.
+    if compose() or enabled() and rendered() != chosen():
+        dms('addons', 'apply')
+
+
+def switch(how):
+    dms('plugin-scan', 'scan')
+    for _ in range(20):  # a new folder is found a moment after the scan
+        if 'SUCCESS' in dms('plugins', how, PLUGIN):
+            return dms('addons', 'apply')
+        time.sleep(0.25)
+    sys.exit(f'Dux does not answer. {how.capitalize()} "Window effects" in its settings, under Plugins.')
+
+
+def show():
     now = chosen() if enabled() else 'off'
     for name in effects + ['off']:
-        print(f"{'*' if name == now else ' '} {name:12} {about(name) if name != 'off' else 'none of these'}")
-elif args == ['refresh']:
-    if compose():
-        dms('addons', 'apply')
-elif args == ['off']:
-    if not switch('disable'):
-        sys.exit('Dux does not answer. Switch off "Window effects" in its settings, under Plugins.')
-    dms('addons', 'apply')
-elif len(args) == 1 and args[0] in effects:
-    os.makedirs(os.path.dirname(STATE), exist_ok=True)
-    with open(STATE, 'w') as f:
-        f.write(args[0] + '\n')
-    compose()
-    if not switch('enable'):
-        sys.exit('Dux does not answer. Switch on "Window effects" in its settings, under Plugins.')
-    dms('addons', 'apply')
-elif args[0] in ('-h', '--help'):
-    print(__doc__.strip())
-else:
-    sys.exit(f"No effect called {' '.join(args)}. There are: {', '.join(effects + ['off'])}")
+        what = read(f'{FOLDER}/{name}.glsl').split('\n', 1)[0].split(': ', 1)[-1] if name != 'off' else 'none of these'
+        print(f"{'*' if name == now else ' '} {name:12} {what}")
+    title = about(theme()).get('title')
+    if title:
+        print(f'\nThe theme {title} is on. dux-effect NAME changes its effect, with --all that of every theme.')
+
+
+def main(args):
+    everywhere = '--all' in args[1:]
+    match [arg for arg in args if arg != '--all']:
+        case []:
+            show()
+        case ['-h' | '--help', *_]:
+            print(__doc__.strip())
+        case ['refresh']:
+            refresh()
+        # From dux-theme: before a theme is put on, when it is saved and when it is removed
+        case ['prepare', of]:
+            compose(of)
+        case ['keep', of]:
+            pick(chosen(), of)
+        case ['forget', of]:
+            forget(of)
+        case ['auto']:
+            save(PICKED, '{}\n')
+            compose()
+            dms('addons', 'apply')
+        case ['off']:
+            switch('disable')
+        case [name] if name in effects:
+            pick(name, everywhere=everywhere)
+            compose()
+            switch('enable')
+        case unknown:
+            sys.exit(f"No effect called {' '.join(unknown)}. There are: {', '.join(effects + ['off'])}")
+
+
+main(sys.argv[1:])
