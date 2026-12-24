@@ -10,7 +10,7 @@ pending=$saved/layout                   # what dux-look.service still has to do,
 dms_files=(.config/dms/settings.json .config/dms/plugin_settings.json .local/state/dms/session.json)
 gtk="@import url(\"file://$XDG_RUNTIME_DIR/dux-glass.css\");"
 ghostty="config-file = ?$XDG_RUNTIME_DIR/dux-ghostty.conf"
-core=(dux-shell niri matugen cava ghostty nautilus inotify-tools wl-clipboard python-numpy grim libxres)
+core=(dux-shell niri matugen cava ghostty inotify-tools wl-clipboard python-numpy grim libxres)
 
 # === What there is to choose ===
 # key | suggested | name | about it | packages, as command=package where those differ
