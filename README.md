@@ -145,13 +145,16 @@ go when you switch the add-on off.
 
 The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
 
-The dotfiles use this themselves. The window effects, workspace transitions, Files on glass, the colours for the terminal and Spotify are such plugins.
+The dotfiles use this themselves. The window effects, calm workspaces, Files on glass, the colours for the terminal and Spotify are such plugins.
 
-With workspace transitions (for niri) each theme has its own way to go from one workspace to the next: a line of fire for the fox, ice for
+With calm workspaces (for niri) they glide past without a bounce, and the living wallpaper stays where it is. That works with any niri.
+
+Workspace transitions are a plugin by themselves, with or without that. Each theme then has its own way to go from one workspace to the next: a line of fire for the fox, ice for
 the arctic fox, the Great Wave for the wave. Its settings choose another one, its speed and strength, and switch off the drawing or the
 movement; Customize (Super+F10, C) switches the drawing off for one theme. Drawing takes a patched niri, because only niri itself knows
-where the workspaces are at the moment they are shown: choose Workspace transitions in the installer. Without it they only move. It also goes along with your fingers on a touchpad if you are in
-the group `input` and have libinput's tools (Arch: `libinput-tools`); it reads the touchpad only. They are in `plugins/workspaceSlide/transition`: a line in
+where the workspaces are at the moment they are shown: choose Workspace transitions in the installer. Without it they only move.
+It also goes along with your fingers on a touchpad if you are in the group `input` and have libinput's tools (Arch: `libinput-tools`);
+it reads the touchpad only. They are in `plugins/workspaceSlide/transition`: a line in
 `styles.js` and a file in `shaders` each, compiled with `shaders/build`. A theme names another with `"transition": "frost"` in its `theme.json`.
 
 So is the keyboard light, for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other

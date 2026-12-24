@@ -40,6 +40,7 @@ features=(
     'cursor|on|Cursor in the accent colour|Follows the wallpaper'
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
     'windowEffects|on|Window effects|Windows open and close in fire, frost, rain and more, one for each theme. Choose with dux-effect'
+    'calmWorkspaces|on|Calm workspaces|They glide past without a bounce, and the living wallpaper stays where it is'
     'workspaceSlide|off|Workspace transitions|Fire, frost, a great wave: each theme draws its own between two workspaces. Builds its own niri, without which nothing is drawn: takes minutes, and again after each niri update|git cargo=rust clang'
     'filesGlass|on|Files on glass|GNOME Files shows your blurred wallpaper behind it, in the colours of the theme. Leave it out if you use another file manager|nautilus'
     'Extras'
@@ -441,6 +442,7 @@ setup() {
         fi
     done
     [ -z "$arranged" ] || step "Arranging the desktop" arrange
+    for key in "${keys[@]}"; do [ -n "${want[$key]}" ] || unwritten "$key"; done
 
     echo
     if [ ${#failed[@]} = 0 ]; then echo "$good${bold}Setup complete!$plain"; else echo "${warn}Done, except for what is marked above.$plain Choose it again to retry. Why: $log"; fi
@@ -460,10 +462,13 @@ update() {
     fi
     installed || { echo "Nothing is installed yet: run install.sh"; exit 1; }
     look_around ""
+    local calm=
+    # It was part of the transitions once.
+    ! picked workspaceSlide || grep -qs calmWorkspaces ~/.config/dms/plugin_settings.json || calm=calmWorkspaces
     # Without a terminal there is nowhere to ask; what needs the password then says what is left to do.
     [ -z "$carried" ] || [ -z "$(old_policies)" ] || [ ! -t 0 ] || password "removing the old browser policy"
     must "Files and services" link
-    plugins_on addons duxColors
+    plugins_on addons duxColors $calm
     carry_over
     [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
     step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
@@ -497,10 +502,10 @@ niri_of() {
     local line key lines=(
         'windowEffects|include optional=true "window-effects.kdl"'
         'cursor|include optional=true "accent-cursor.kdl"'
-        'workspaceSlide|include optional=true "workspace-motion.kdl"'
         'videoFocus smooth-focus|include optional=true "focus-dim.kdl"'
         'videoFocus|include optional=true "video-now.kdl"'
         'addons|include optional=true "dms/addons.kdl"'
+        'workspaceSlide|include optional=true "workspace-motion.kdl"' # after "Calm workspaces", which is an add-on
         'lone-super|binds { Mod+Z hotkey-overlay-title="Application Launcher" { spawn "dms" "ipc" "call" "spotlight" "toggle"; }; }')
     for line in "${lines[@]}"; do
         for key in ${line%%|*}; do
@@ -512,8 +517,6 @@ niri_of() {
 leftovers_of() {
     case $1 in
         windowEffects) printf '%s\n' .config/niri/window-effect{s.kdl,.tpl} .local/state/dux-effect{,.json} ;;
-        workspaceSlide) echo .config/niri/workspace-motion.kdl ;;
-        videoFocus) echo .config/niri/video-now.kdl ;;
         filesGlass) echo .config/gtk-4.0/dux-glass.css ;;
         terminalColors) printf '%s\n' .config/btop/themes/dux.theme .config/cava/themes/dux ;;
     esac
@@ -605,8 +608,16 @@ take_out() {
     local f
     ! plugin "$1" || plugin_off "$1"
     ! changes del "$1" || change del "$1"
+    unwritten "$1"
     [ -n "$single" ] || return 0
     for f in $(leftovers_of "$1"); do rm -f ~/"$f"; done
+}
+# What these wrote for niri would still count without them.
+unwritten() {
+    case $1 in
+        workspaceSlide) rm -f ~/.config/niri/workspace-motion.kdl ;;
+        videoFocus) rm -f ~/.config/niri/video-now.kdl ;;
+    esac
 }
 # Of the packages that everything needs, those for what is chosen
 needed_alone() {
@@ -631,7 +642,7 @@ carry_out() {
         step "Without: ${name[$key]}" take_out "$key"
         [[ $key != @(smooth-focus|workspaceSlide) ]] || again=1
     done
-    [ -z "$single" ] || must "Files" set_out
+    if [ -n "$single" ]; then must "Files" set_out; else must "Files" link; fi # also what a git pull brought
     for key in "${keys[@]}"; do
         [ -z "${has[$key]}" ] && [ -n "${want[$key]}" ] || continue
         step "${name[$key]}" put_in "$key"

@@ -1,7 +1,7 @@
 {
     "id": "workspaceSlide",
     "name": "Workspace transitions",
-    "description": "Each theme has its own way to go from one workspace to the next: fire, frost, a great wave and more, over a wallpaper that stays where it is. For niri, with the patch that install.sh offers",
+    "description": "Each theme has its own way to go from one workspace to the next: fire, frost, a great wave and more. For niri, with the patch that install.sh offers",
     "version": "2.0.0",
     "author": "Renskursa",
     "type": "daemon",

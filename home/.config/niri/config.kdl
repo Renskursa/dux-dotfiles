@@ -71,8 +71,6 @@ include optional=true "dms/outputs.kdl"
 // Written by Dux (the plugin "Window effects") and by dux-cursor, from the theme's colours.
 include optional=true "window-effects.kdl"
 include optional=true "accent-cursor.kdl"
-// Written by Dux's plugin "Workspace transitions".
-include optional=true "workspace-motion.kdl"
 // Shows the focused window by fading the others, instead of by an outline. Must stay below Dux's files.
 include optional=true "focus-dim.kdl"
 include optional=true "video-now.kdl"
@@ -119,5 +117,7 @@ binds {
 
 // What the add-ons that are on bring, see dux-addon. local.kdl still wins.
 include optional=true "dms/addons.kdl"
+// Written by Dux's plugin "Workspace transitions". Below the add-ons, as "Calm workspaces" moves them too.
+include optional=true "workspace-motion.kdl"
 
 include optional=true "local.kdl"

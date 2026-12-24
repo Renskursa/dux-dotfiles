@@ -1,0 +1,11 @@
+// Lower stiffness is slower, a damping-ratio below 1.0 bounces.
+animations {
+    workspace-switch {
+        spring damping-ratio=1.0 stiffness=380 epsilon=0.0001
+    }
+}
+// The living wallpaper stays where it is, like the wallpaper itself.
+layer-rule {
+    match namespace="^dux-scene$"
+    place-within-backdrop true
+}

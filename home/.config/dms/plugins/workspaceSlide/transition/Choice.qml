@@ -43,7 +43,7 @@ Item {
         onFileChanged: reload()
         onLoaded: {
             const name = root.parse(text()).name ?? "";
-            if (name === root.theme)
+            if (name === root.theme && root.ready)
                 return;
             root.ready = false;
             root.theme = name;

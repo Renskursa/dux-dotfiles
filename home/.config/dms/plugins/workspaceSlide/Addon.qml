@@ -44,7 +44,7 @@ Item {
     // === Motion ===
     readonly property bool moving: setting("motion", true)
     readonly property real pace: Math.max(0.25, setting("speed", 100) / 100)
-    readonly property var motion: moving ? Styles.faster(Styles.styles[style].motion, pace) : Styles.read(theirs.content)
+    readonly property var motion: moving ? Styles.faster(Styles.styles[style].motion, pace) : Styles.read(calm.content || theirs.content)
     readonly property real slowdown: Number(/slowdown ([\d.]+)/.exec(theirs.content)?.[1] ?? 1) || 1
     readonly property string wanted: "// Written by Dux's plugin \"Workspace transitions\".\n"
         + (moving ? `animations {\n    workspace-switch {\n        ${Styles.kdl(motion)}\n    }\n}\n` : "")
@@ -58,6 +58,24 @@ Item {
         printErrors: false
         watchChanges: true
         onFileChanged: reload()
+        onLoaded: content = text()
+    }
+    // The plugin "Calm workspaces" comes after that, if it is on.
+    FileView {
+        id: addons
+        property string content: ""
+        path: Quickshell.env("HOME") + "/.config/niri/dms/addons.kdl"
+        printErrors: false
+        watchChanges: true
+        onFileChanged: reload()
+        onLoaded: content = text()
+    }
+    FileView {
+        id: calm
+        property string content: ""
+        path: /"([^"]+\/calmWorkspaces\/niri\.kdl)"/.exec(addons.content)?.[1] ?? ""
+        printErrors: false
+        onPathChanged: content = ""
         onLoaded: content = text()
     }
     FileView {

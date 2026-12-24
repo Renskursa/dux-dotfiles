@@ -1,6 +1,0 @@
-// The living wallpaper stays where it is, like the wallpaper itself. How workspaces move is in niri/workspace-motion.kdl,
-// which Addon.qml writes for the theme that is on.
-layer-rule {
-    match namespace="^dux-scene$"
-    place-within-backdrop true
-}

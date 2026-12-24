@@ -69,7 +69,7 @@ PluginSettings {
     ToggleSetting {
         settingKey: "motion"
         label: "Move as the theme does"
-        description: "A swell for the wave, a jump for the stars. Off: as set in Dux under Animations"
+        description: "A swell for the wave, a jump for the stars. Off: as without this"
         defaultValue: true
     }
 
