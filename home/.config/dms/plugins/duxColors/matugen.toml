@@ -1,0 +1,5 @@
+# Dux fills these in with every theme. ADDON_DIR is this folder, CONFIG_DIR is ~/.config.
+# Read by ~/.config/ghostty/dux.conf. Dux reloads Ghostty itself.
+[templates.terminal]
+input_path = 'ADDON_DIR/ghostty-light.conf'
+output_path = 'CONFIG_DIR/ghostty/dux-light.conf'

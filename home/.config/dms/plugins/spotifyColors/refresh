@@ -1,0 +1,10 @@
+#!/bin/sh
+# A patched Spotify reads its colours at its next start, once spicetify has copied them in. Only when they changed.
+theme=${XDG_CONFIG_HOME:-$HOME/.config}/spicetify/Themes/Dux
+cmp -s "$theme/color.ini" "$theme/applied.ini" && exit
+for spotify in /opt/spotify /usr/share/spotify "$HOME/.local/share/spotify-launcher/install/usr/share/spotify"; do [ ! -d "$spotify/Apps" ] || break; done
+[ -e "$spotify/Apps/xpui/colors.css" ] && [ ! -e "$spotify/Apps/xpui.spa" ] || exit 0
+spicetify=$(command -v spicetify || echo "$HOME/.local/share/dux-colors/spicetify-cli/spicetify")
+[ -x "$spicetify" ] || exit 0
+# -n: never restart Spotify.
+"$spicetify" -n refresh && cp "$theme/color.ini" "$theme/applied.ini"

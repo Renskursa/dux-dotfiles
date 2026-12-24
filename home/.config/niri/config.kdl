@@ -62,18 +62,12 @@ include optional=true "dms/input.kdl"
 include optional=true "dms/windowrules.kdl"
 include optional=true "dms/wpblur.kdl"
 include optional=true "dms/outputs.kdl"
-// Written by dux-colors and dux-cursor from the wallpaper's colours.
+// Written by Dux (the plugin "Window effects") and by dux-cursor, from the theme's colours.
 include optional=true "window-effects.kdl"
 include optional=true "accent-cursor.kdl"
 // Shows the focused window by fading the others, instead of by an outline. Must stay below Dux's files.
 include optional=true "focus-dim.kdl"
 include optional=true "video-now.kdl"
-
-// Files on glass, together with ~/.config/gtk-4.0/dux-glass.css.
-window-rule {
-    match app-id=r#"^org\.gnome\.Nautilus$"#
-    background-effect { blur true; xray true; }
-}
 
 // Hovering focuses the monitor/window but never scrolls the view.
 input { focus-follows-mouse max-scroll-amount="0%"; }

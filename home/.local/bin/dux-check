@@ -9,7 +9,7 @@ HOME = os.path.expanduser('~')
 MEMORY = HOME + '/.local/state/dux-check.json'
 NAMES = {'mediaCard': 'Music card', 'discordCard': 'Discord card', 'clockCard': 'Clock', 'aiCard': 'AI card',
          'gamesCard': 'Continue playing', 'serversCard': 'Server card', 'gamingCard': 'Gaming card', 'loginCard': 'Login screen',
-         'themeSwitcher': 'Theme picker', 'videoFocus': 'Video focus', 'appIcons': 'App icons', 'wallpaperScene': 'Wallpaper scene (light, depth, weather)', 'widgets-shared': 'Shared parts of the cards'}
+         'themeSwitcher': 'Theme picker', 'duxColors': 'Colours beyond Dux', 'videoFocus': 'Video focus', 'appIcons': 'App icons', 'wallpaperScene': 'Wallpaper scene (light, depth, weather)', 'widgets-shared': 'Shared parts of the cards'}
 
 def run(*command):
     return subprocess.run(command, capture_output=True, text=True, timeout=30).stdout
@@ -25,7 +25,7 @@ def troubles():
         # A wallpaper without cutouts, or a missing picture, is no fault.
         if not re.match(r'\s*(ERROR|WARN)', line) or re.search(r'Cannot open|File does not exist|of null$', line):
             continue
-        m = re.search(r'component error (\w+)', line) or re.search(r'/\.config/dms/(?:plugins/)?(\w+Card|wallpaperScene|themeSwitcher|videoFocus|appIcons|widgets-shared)/', line)
+        m = re.search(r'component error (\w+)', line) or re.search(r'/\.config/dms/(?:plugins/)?(\w+Card|wallpaperScene|themeSwitcher|videoFocus|appIcons|duxColors|widgets-shared)/', line)
         if m and m[1] in NAMES:
             found.setdefault(m[1], line.strip()[:300])
     return found

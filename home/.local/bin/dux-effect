@@ -4,6 +4,9 @@
   dux-effect            the effects there are, * on the one in use
   dux-effect NAME       switches to one
   dux-effect off        none of these: windows move as Dux has set
+  dux-effect refresh    puts the chosen one together again (the plugin does this itself when Dux starts)
+
+On and off is Dux's plugin "Window effects", also in Dux's settings under Plugins.
 
 Each effect is a file in ~/.local/share/dux-colors/effects, and one you put there shows up in the list. It holds niri's
 custom shader functions open_color and close_color, after three lines that say what it is and how long each takes:
@@ -12,13 +15,17 @@ custom shader functions open_color and close_color, after three lines that say w
   // open: 200 linear
   // close: 200 linear
 
-The word ACCENT becomes the wallpaper's accent colour as three numbers: vec3(ACCENT).
+The word ACCENT becomes the theme's accent colour as three numbers: vec3(ACCENT).
 """
-import os, subprocess, sys
+import json, os, re, subprocess, sys, time
 
 HOME = os.path.expanduser('~')
+CONFIG = os.environ.get('XDG_CONFIG_HOME') or HOME + '/.config'
 FOLDER = HOME + '/.local/share/dux-colors/effects'
 STATE = HOME + '/.local/state/dux-effect'
+TEMPLATE = CONFIG + '/niri/window-effect.tpl'  # what Dux fills in, see the plugin's matugen.toml
+PLUGIN = 'windowEffects'
+ACCENT = ', '.join('{{colors.primary.default.%s}}.0 / 255.0' % part for part in ('red', 'green', 'blue'))
 
 effects = sorted(name[:-5] for name in os.listdir(FOLDER) if name.endswith('.glsl'))
 
@@ -31,21 +38,81 @@ def about(name):
 def chosen():
     try:
         with open(STATE) as f:
-            return f.read().strip() or 'dissolve'
+            name = f.read().strip()
     except FileNotFoundError:
-        return 'dissolve'
+        name = ''
+    return name if name in effects else 'dissolve'
+
+
+def enabled():
+    try:
+        with open(CONFIG + '/dms/plugin_settings.json') as f:
+            return bool(json.load(f)[PLUGIN]['enabled'])
+    except (OSError, ValueError, KeyError, TypeError):
+        return False
+
+
+def dms(*args):
+    """What Dux answers, or nothing when it is not running."""
+    try:
+        return subprocess.run(['dms', 'ipc', 'call', *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def switch(how):
+    dms('plugin-scan', 'scan')
+    for _ in range(20):  # a new folder is found a moment after the scan
+        if 'SUCCESS' in dms('plugins', how, PLUGIN):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+def compose():
+    """Writes the chosen effect as a template for Dux. Returns whether it changed."""
+    name = chosen()
+    with open(f'{FOLDER}/{name}.glsl') as f:
+        shader = f.read().replace('ACCENT', ACCENT).rstrip()
+    blocks = ''
+    for kind in ('open', 'close'):
+        said = re.search(rf'^// {kind}: (\d+) ([a-z-]+)$', shader, re.M)
+        ms, curve = said.groups() if said else ('300', 'linear')
+        blocks += f'    window-{kind} {{\n        duration-ms {ms}\n        curve "{curve}"\n        custom-shader r#"\n{shader}\n"#\n    }}\n'
+    text = f'// Written by Dux from the effect "{name}". Change it with dux-effect.\nanimations {{\n{blocks}}}\n'
+    try:
+        with open(TEMPLATE) as f:
+            if f.read() == text:
+                return False
+    except OSError:
+        pass
+    os.makedirs(os.path.dirname(TEMPLATE), exist_ok=True)
+    with open(TEMPLATE + '.new', 'w') as f:
+        f.write(text)
+    os.replace(TEMPLATE + '.new', TEMPLATE)
+    return True
 
 
 args = sys.argv[1:]
 if not args:
-    now = chosen()
+    now = chosen() if enabled() else 'off'
     for name in effects + ['off']:
         print(f"{'*' if name == now else ' '} {name:12} {about(name) if name != 'off' else 'none of these'}")
-elif len(args) == 1 and args[0] in effects + ['off']:
+elif args == ['refresh']:
+    if compose():
+        dms('addons', 'apply')
+elif args == ['off']:
+    if not switch('disable'):
+        sys.exit('Dux does not answer. Switch off "Window effects" in its settings, under Plugins.')
+    dms('addons', 'apply')
+elif len(args) == 1 and args[0] in effects:
     os.makedirs(os.path.dirname(STATE), exist_ok=True)
     with open(STATE, 'w') as f:
         f.write(args[0] + '\n')
-    subprocess.run([os.path.dirname(os.path.realpath(__file__)) + '/dux-colors', 'effect'], check=True)
+    compose()
+    if not switch('enable'):
+        sys.exit('Dux does not answer. Switch on "Window effects" in its settings, under Plugins.')
+    dms('addons', 'apply')
 elif args[0] in ('-h', '--help'):
     print(__doc__.strip())
 else:

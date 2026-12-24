@@ -1,0 +1,14 @@
+{
+    "id": "duxColors",
+    "name": "Colours beyond Dux",
+    "description": "Discord stays dark in a light theme, the terminal stays readable over a bright wallpaper, and your programs in ~/.config/dux-colors run after each change",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./Colours.qml",
+    "icon": "palette",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process"],
+    "removeWhenOff": true
+}

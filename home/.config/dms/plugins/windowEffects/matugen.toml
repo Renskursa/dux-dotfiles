@@ -1,0 +1,4 @@
+# Dux fills this in with every theme. dux-effect puts the template together from the effect you chose.
+[templates.effect]
+input_path = 'CONFIG_DIR/niri/window-effect.tpl'
+output_path = 'CONFIG_DIR/niri/window-effects.kdl'

@@ -1,0 +1,5 @@
+// Files on glass, together with files-glass.css.
+window-rule {
+    match app-id=r#"^org\.gnome\.Nautilus$"#
+    background-effect { blur true; xray true; }
+}

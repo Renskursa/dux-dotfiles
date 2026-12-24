@@ -1,0 +1,15 @@
+{
+    "id": "filesGlass",
+    "name": "Files on glass",
+    "description": "GNOME Files shows your blurred wallpaper behind it, in the theme's colours. Open Files again after a change. For niri",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["addon"],
+    "dependencies": ["nautilus"],
+    "component": "./Addon.qml",
+    "icon": "folder",
+    "requires_dms": ">=2.2.0",
+    "permissions": [],
+    "removeWhenOff": true
+}

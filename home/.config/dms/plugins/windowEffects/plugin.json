@@ -1,0 +1,14 @@
+{
+    "id": "windowEffects",
+    "name": "Window effects",
+    "description": "Windows open and close in a dissolve, pixels or fire, in the theme's accent. Choose which with dux-effect. For niri",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["addon"],
+    "component": "./Addon.qml",
+    "icon": "auto_awesome",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process"],
+    "removeWhenOff": true
+}

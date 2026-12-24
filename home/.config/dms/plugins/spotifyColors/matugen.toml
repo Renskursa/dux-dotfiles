@@ -1,0 +1,5 @@
+# Dux fills this in with every theme. ADDON_DIR is this folder, CONFIG_DIR is ~/.config.
+[templates.spotify]
+input_path = 'ADDON_DIR/color.ini'
+output_path = 'CONFIG_DIR/spicetify/Themes/Dux/color.ini'
+post_hook = '"ADDON_DIR/refresh" > /dev/null 2>&1 &'

@@ -96,7 +96,7 @@ On a touchpad, hold Super+Alt and slide two fingers to resize the focused window
 Choose these in the installer, or run the `install.sh` of each in `extras/`:
 
 - `discord`: needed for the Discord card; builds Vencord, which Discord does not allow
-- `chromium`: Chromium, Chrome and Brave follow the wallpaper's colour
+- `chromium`: Chromium, Chrome, Brave and Edge follow the wallpaper's colour, with the setting Dux has for that
 - `spotify`: Spotify follows the wallpaper's colour, from its next start; run it again after a Spotify update
 - `smooth-focus`: niri with a smooth fade when the focus changes
 - `lone-super`: open the launcher by tapping Super
@@ -119,13 +119,19 @@ dux-addon new myThing   # makes ~/.config/dms/plugins/myThing and switches it on
 After adding a file to an add-on that is on: `dms ipc call addons apply`. An add-on that needs programs lists them as
 `dependencies` in its `plugin.json`. To share one, move its folder to `home/.config/dms/plugins/`; the installer then offers it.
 
+Every template is tried with matugen before Dux gets it, because one that matugen rejects would stop all of Dux's colours. One
+that fails is left out and a notification says why. With `"removeWhenOff": true` in `plugin.json`, the files its templates wrote
+go when you switch the add-on off.
+
 The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
+
+The dotfiles use this themselves. The window effects, Files on glass, the colours for the terminal and Spotify are such plugins.
 
 ## Change it
 
 | | |
 |---|---|
-| `home/.config/dms/plugins/` | one folder per card |
+| `home/.config/dms/plugins/` | one folder per card or add-on |
 | `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in the clock's settings; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
 | `~/.config/dms/looks/NAME/` | cards drawn by your own code: `mediaCard.qml`, `discordCard.qml` and so on, each an `Item` with `required property var card`; `loginCard.qml` draws the lock screen, where a line such as `// covers: clock media power` says what it replaces |
 | `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |
@@ -133,7 +139,7 @@ The niri config here already has the one line this needs. With Hyprland or Mango
 | `home/.local/bin/` | the commands above; each explains itself at the top |
 | `home/.local/share/dux-colors/effects/` | one file per window effect; put your own in `~/.local/share/dux-colors/effects/` and `dux-effect` lists it, see `dux-effect --help` |
 | `~/.local/share/icons/Dux-Apps/apps/` | icons that Dux shows in place of an app's own; the rest come from Tela |
-| `~/.config/dux-colors/` | programs you put here run with the new colours after every change |
+| `~/.config/dux-colors/` | programs you put here run after every change of colours, with the file of colours as their argument |
 
 Restart Dux to see a change: `systemctl --user restart dms`.
 

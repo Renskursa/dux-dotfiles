@@ -1,6 +1,7 @@
 #!/bin/bash
 # Spotify takes the wallpaper's colours, each time it starts. Uses spicetify, downloaded if you do not have it, and lets
-# you write to Spotify's folder, which needs your password. Closes Spotify for a moment.
+# you write to Spotify's folder, which needs your password. Closes Spotify for a moment. The colours come from Dux,
+# through the plugin "Spotify colours".
 # A Spotify update undoes this; run it again.
 #   install.sh undo   puts Spotify back
 set -euo pipefail
@@ -21,6 +22,23 @@ trap '[ -z "$reopen" ] || systemd-run --user --quiet --collect "$reopen"' EXIT
 
 if [ "${1:-}" = undo ]; then
     cli=$(command -v spicetify || echo "$own/spicetify")
+    case $(dms ipc call plugins disable spotifyColors 2> /dev/null || true) in
+        *SUCCESS*) ;;
+        *) # Dux is not running; left on, it would make the theme again
+            python3 - <<'PY_OFF'
+import json, os
+path = os.path.expanduser('~/.config/dms/plugin_settings.json')
+if os.path.exists(path):
+    with open(path) as f:
+        plugins = json.load(f)
+    if 'spotifyColors' in plugins:
+        plugins['spotifyColors']['enabled'] = False
+        with open(path + '.new', 'w') as f:
+            json.dump(plugins, f, indent=2)
+        os.replace(path + '.new', path)
+PY_OFF
+            ;;
+    esac
     # After an update there is nothing left to put back.
     [ -e "$spotify/Apps/xpui.spa" ] || { "$cli" -n restore && cp -rn "$rest/." "$spotify/Apps/"; }
     rm -rf "$settings/Themes/Dux" "$rest"
@@ -49,4 +67,21 @@ if [ -e "$spotify/Apps/xpui.spa" ]; then
     mkdir -p "$rest"
     find "$spotify/Apps" -maxdepth 1 -type f ! -name '*.spa' -exec cp -t "$rest" {} +
 fi
-~/.local/bin/dux-colors spotify
+
+theme=$settings/Themes/Dux
+mkdir -p "$theme"
+[ -e "$theme/user.css" ] || : > "$theme/user.css"
+dms ipc call plugin-scan scan > /dev/null 2>&1 || true
+for _ in $(seq 20); do # a new folder is found a moment after the scan
+    case $(dms ipc call plugins enable spotifyColors 2> /dev/null || true) in *SUCCESS*) break ;; esac
+    sleep 0.25
+done
+for _ in $(seq 150); do [ -s "$theme/color.ini" ] && break; sleep 0.2; done
+[ -s "$theme/color.ini" ] || { echo "Dux has not made the colours yet. Log in to niri, with the Add-ons plugin on, and run this again."; exit 1; }
+
+spicetify=$(command -v spicetify || echo "$own/spicetify")
+# -n: never restart Spotify.
+"$spicetify" -n config spotify_path "$spotify" current_theme Dux color_scheme dux
+if [ -e "$spotify/Apps/xpui.spa" ]; then "$spicetify" -n backup apply; else "$spicetify" -n apply; fi
+cp "$theme/color.ini" "$theme/applied.ini"
+echo "Spotify is patched."

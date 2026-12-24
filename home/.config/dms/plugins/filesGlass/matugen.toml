@@ -1,0 +1,4 @@
+# Dux fills this in with every theme. Read through a link that only exists while Dux runs, see dms.service.d/.
+[templates.files]
+input_path = 'ADDON_DIR/files-glass.css'
+output_path = 'CONFIG_DIR/gtk-4.0/dux-glass.css'

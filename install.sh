@@ -32,9 +32,10 @@ features=(
     'appIcons|on|Matching app icons|In the bar, dock and launcher|git'
     'cursor|on|Cursor in the accent colour|Follows the wallpaper'
     'videoFocus|on|Videos stay bright|Games and videos do not fade when you focus another window'
-    'effects|on|Window effects|Windows open and close in a dissolve, pixels or fire. Choose which with dux-effect'
+    'windowEffects|on|Window effects|Windows open and close in a dissolve, pixels or fire. Choose which with dux-effect'
+    'filesGlass|on|Files on glass|GNOME Files shows your blurred wallpaper behind it, in the colours of the theme. Leave it out if you use another file manager|nautilus'
     'Extras'
-    'chromium|off|Browser colours|Chromium, Chrome and Brave follow the wallpaper, through a policy in /etc'
+    'chromium|off|Browser colours|Chromium, Chrome, Brave and Edge follow the wallpaper. Switches on the setting of Dux for that'
     'spotify|off|Spotify colours|Spotify follows the wallpaper, from its next start. Restarts it; choose this again after a Spotify update'
     'lone-super|off|Launcher on a tap of Super|With keyd, which runs for the whole system|keyd'
     'smooth-focus|off|Gliding focus fade|Builds its own niri, which takes minutes, and again after each niri update|git cargo=rust clang'
@@ -44,9 +45,9 @@ addons=$(python3 -c '
 import glob, json, sys
 for path in sorted(glob.glob(sys.argv[1] + "/*/plugin.json")):
     p = json.load(open(path))
-    if "addon" in p.get("capabilities", []):
+    if "addon" in p.get("capabilities", []) and p["id"] not in sys.argv[2:]:  # those above have their line
         print(p["id"], "off", *(p[k].replace("|", "/") for k in ("name", "description")), " ".join(p.get("dependencies", [])), sep="|")
-' "$repo/home/.config/dms/plugins" || true) # without python3 there are none to offer yet
+' "$repo/home/.config/dms/plugins" "${features[@]%%|*}" || true) # without python3 there are none to offer yet
 [ -z "$addons" ] || { features+=('Add-ons'); mapfile -t -O "${#features[@]}" features <<< "$addons"; }
 
 arch() { command -v pacman > /dev/null; }
@@ -67,10 +68,6 @@ del_depth() {
 }
 
 has_look() { grep -qs -e --look "$pending"; }
-
-has_effects() { installed && [ "$(cat ~/.local/state/dux-effect 2> /dev/null)" != off ]; }
-add_effects() { ~/.local/bin/dux-effect dissolve; }
-del_effects() { ~/.local/bin/dux-effect off; }
 
 has_appIcons() { [ -d ~/.local/share/icons/Tela ] || [ -d /usr/share/icons/Tela ]; }
 # The icons that ~/.local/share/icons/Dux-Apps builds on. Only Dux shows them.
@@ -94,8 +91,16 @@ del_cursor() {
     ! grep -qs Dux-Accent ~/.icons/default/index.theme || rm ~/.icons/default/index.theme
 }
 
-needs_chromium() { command -v chromium google-chrome-stable brave > /dev/null || echo "Chromium, Chrome or Brave"; }
-has_chromium() { [ -e /etc/chromium/policies/managed/dux.json ] || [ -e /etc/opt/chrome/policies/managed/dux.json ] || [ -e /etc/brave/policies/managed/dux.json ]; }
+needs_chromium() { command -v chromium google-chrome-stable brave microsoft-edge-stable > /dev/null || echo "Chromium, Chrome, Brave or Edge"; }
+# What earlier versions made for browser colours: a file in /etc that you, and so any program of yours, could write to.
+old_policies() {
+    local f
+    for f in /etc/{chromium,opt/chrome,brave}/policies/managed/dux.json; do [ ! -e "$f" ] || echo "$f"; done
+}
+has_chromium() {
+    [ -n "$(old_policies)" ] ||
+        python3 -c 'import json, sys; sys.exit(not json.load(open(sys.argv[1])).get("matugenChromiumPolicy"))' ~/.config/dms/settings.json 2> /dev/null
+}
 spotify_apps() { ls -d {/opt,/usr/share,~/.local/share/spotify-launcher/install/usr/share}/spotify/Apps 2> /dev/null | head -n 1; }
 needs_spotify() { [ -n "$(spotify_apps)" ] || echo Spotify; }
 has_spotify() { picked_spotify && [ ! -e "$(spotify_apps)/xpui.spa" ]; } # which is back after an update
@@ -108,6 +113,9 @@ has_smooth-focus() { [ -e ~/.config/systemd/user/niri.service.d/smooth.conf ]; }
 # === What there is now, and what is wanted ===
 declare -A has=() want=() needs=() name=() about=() packages=()
 keys=() plugins=' '
+# Until Dux's templates did it, a service of ours carried the colours on. Who still has it keeps what it did for them.
+watcher=$HOME/.config/systemd/user/graphical-session.target.wants/dux-colors.service
+carried=
 
 is() { declare -F "$1" > /dev/null; }
 plugin() { [ -d "$repo/home/.config/dms/plugins/$1" ]; }
@@ -122,6 +130,11 @@ look_around() { # and --yes if nobody is asked
         plugins=" $(sed 's/.*--plugins //; s/,/ /g' "$pending") "
     elif settled; then
         plugins=" $(python3 -c 'import json, sys; print(*(k for k, v in json.load(open(sys.argv[1])).items() if v.get("enabled")))' ~/.config/dms/plugin_settings.json || true) "
+    fi
+    if [ -L "$watcher" ]; then
+        carried=1
+        ! command -v nautilus > /dev/null || plugins+='filesGlass '
+        [ "$(cat ~/.local/state/dux-effect 2> /dev/null)" = off ] || plugins+='windowEffects '
     fi
     for row in "${features[@]}"; do
         [[ $row = *'|'* ]] || continue
@@ -256,7 +269,9 @@ add_packages() {
         [ -z "${want[$key]}" ] || for p in ${packages[$key]}; do command -v "${p%=*}" > /dev/null || all+=("${p#*=}"); done
     done
     if arch; then mapfile -t missing < <(pacman -T "${all[@]}" | sort -u); else echo "  Not Arch: make sure you have ${all[*]}."; fi
-    for key in chromium spotify lone-super; do [ "${want[$key]}" = "${has[$key]}" ] || ask="the extras"; done
+    for key in spotify lone-super; do [ "${want[$key]}" = "${has[$key]}" ] || ask="the extras"; done
+    # Removing what earlier versions left in /etc needs it too.
+    { [ -z "$carried" ] && [ "${want[chromium]}" = "${has[chromium]}" ]; } || [ -z "$(old_policies)" ] || ask="the extras"
     [ ${#missing[@]} = 0 ] || ask=${missing[*]}
     [ -z "$ask" ] || password "$ask"
     [ ${#missing[@]} = 0 ] || must "Packages" sudo pacman -S --needed --noconfirm "${missing[@]}"
@@ -293,6 +308,7 @@ link() {
         fi
         ln -s "$repo/home/$f" "$to"
     done < <(cd "$repo/home" && find . -type f -printf '%P\n')
+    retire # before the link to its unit goes
     links -xtype l -delete # of files that are no longer in the repo
     find ~/.config/dms/plugins -type d -empty -delete
     add_line ~/.config/gtk-4.0/gtk.css "$gtk" 1i
@@ -300,7 +316,14 @@ link() {
     systemctl --user daemon-reload
     systemctl --user add-wants niri.service dms.service
     systemctl --user enable dux-check dux-look
-    systemctl --user enable --now dux-colors
+}
+# The service that the templates replaced
+retire() {
+    [ -L "$watcher" ] || return 0
+    off dux-colors
+    rm -f "$watcher"
+    # What it wrote for Files stays behind if that was not chosen.
+    [ -n "${want[filesGlass]:-}" ] || rm -f ~/.config/gtk-4.0/dux-glass.css
 }
 links() { find ~/.config ~/.local/bin ~/.local/share/dux-* ~/.local/share/icons/Dux-Apps -lname "$repo/home/*" "$@" 2> /dev/null || true; }
 add_line() {
@@ -316,24 +339,38 @@ change() { # add or del, and the key
 }
 changes() { is "$1_$2" || [ -d "$repo/extras/$2" ]; }
 
-# For a desktop that was set up before there were add-ons. Where Dux is not running, arrange() sees to it.
-addons_on() {
+# Switches plugins on where Dux is running, for a desktop that was set up before they were there. Where Dux is not
+# running, arrange() sees to it.
+plugins_on() {
+    local id
     dms ipc call plugin-scan scan > /dev/null 2>&1 || return 0
-    for _ in {1..20}; do # a new folder is found a moment after the scan
-        case $(dms ipc call plugins enable addons 2> /dev/null) in *SUCCESS*) return 0 ;; esac
-        sleep 0.25
+    for id in "$@"; do
+        for _ in {1..20}; do # a new folder is found a moment after the scan
+            case $(dms ipc call plugins enable "$id" 2> /dev/null) in *SUCCESS*) break ;; esac
+            sleep 0.25
+        done
     done
+}
+
+# Once, for a desktop where dux-colors still did all this: the rest of what it did, in Dux's own ways.
+carry_over() {
+    [ -n "$carried" ] || return 0
+    [ -z "${want[chromium]}" ] || [ -z "$(old_policies)" ] || step "${name[chromium]}" change add chromium
+    # Where the password could not be asked for, it is still there.
+    [ -z "$(old_policies)" ] || echo "  Still in /etc, and writable by you. Remove with: sudo rm $(old_policies | tr '\n' ' ')"
+    [ -z "${want[spotify]}" ] || plugins_on spotifyColors
 }
 
 # Which plugins are on, and where the cards go if there are new ones. Needs niri's screens, so it may have to wait for a login.
 arrange() {
-    local key on=(addons) how=keep
+    local key on=(addons duxColors) how=keep
     settled && [ ! -e "$pending" ] && [ -z "${want[look]}" ] || how=scene
     for key in "${keys[@]}"; do
         plugin "$key" && [ -n "${want[$key]}" ] || continue
         on+=("$key")
         [[ $key != *Card ]] || [[ $plugins = *" $key "* ]] || how=scene
     done
+    [ -z "${want[spotify]}" ] || on+=(spotifyColors)
     [ -z "${want[look]}" ] || how+=' --look'
     mkdir -p "$saved"
     (IFS=,; echo "LAYOUT=$how --plugins ${on[*]:-none}") > "$pending"
@@ -349,11 +386,12 @@ setup() {
     fi
     printf '%s\n' "$banner" "$title" ""
     add_packages
-    settled || arranged=1
+    { settled && [ -z "$carried" ]; } || arranged=1
     installed || must "Remembering your own settings" remember
     must "Files of Dux" dux_defaults
     must "Files and services" link
-    addons_on
+    plugins_on addons duxColors
+    carry_over
     for key in "${keys[@]}"; do
         [ "${want[$key]}" != "${has[$key]}" ] || continue
         ! plugin "$key" && [ "$key" != look ] || arranged=1
@@ -377,16 +415,21 @@ setup() {
 update() {
     installed || { echo "Nothing is installed yet: run install.sh"; exit 1; }
     look_around ""
+    # Without a terminal there is nowhere to ask; what needs the password then says what is left to do.
+    [ -z "$carried" ] || [ -z "$(old_policies)" ] || [ ! -t 0 ] || password "removing the old browser policy"
     must "Files and services" link
-    addons_on
+    plugins_on addons duxColors
+    carry_over
     [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
-    step "Restarting" systemctl --user try-restart dms dux-cursor dux-colors dux-depth
+    step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
+    [ -z "$carried" ] || step "Arranging the desktop" arrange
 }
 
 put_back() {
     local f app
-    systemctl --user stop dms || true
-    off dux-colors dux-check dux-look
+    systemctl --user stop dms || true # which gives the browsers their own colour back
+    retire
+    off dux-check dux-look
     links -delete
     sed -i --follow-symlinks '/dux-glass\.css/d' ~/.config/gtk-4.0/gtk.css
     sed -i --follow-symlinks '/dux-ghostty\.conf/d' ~/.config/ghostty/config
@@ -395,7 +438,7 @@ put_back() {
         [ ! -e "$app/settings/quickCss.css" ] || sed -i '/kept by dux-colors/d' "$app/settings/quickCss.css"
     done
     # What the services wrote
-    rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
+    rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/niri/window-effect.tpl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
         ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json ~/.local/state/dux-effect "$pending"
     rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf} ~/.config/matugen/dms/configs/addon-*.toml
     # What you made stays, next to what is not put back.
@@ -418,7 +461,7 @@ undo() {
         [[ $answer = [yY]* ]] || exit 0
     fi
     look_around ""
-    ! has_chromium && ! picked_spotify || password "what the extras changed outside your home folder"
+    [ -z "$(old_policies)" ] && ! picked_spotify || password "what the extras changed outside your home folder"
     for key in "${keys[@]}"; do
         # What was left half done goes as well.
         if ! changes del "$key" || { ! picked "$key" && ! "has_$key"; }; then continue; fi
