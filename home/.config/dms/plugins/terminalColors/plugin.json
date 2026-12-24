@@ -1,0 +1,13 @@
+{
+    "id": "terminalColors",
+    "name": "cava and btop colours",
+    "description": "cava and btop take the theme's colours. Choose the theme dux in each, once",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["addon"],
+    "component": "./Addon.qml",
+    "icon": "terminal",
+    "requires_dms": ">=2.2.0",
+    "permissions": []
+}

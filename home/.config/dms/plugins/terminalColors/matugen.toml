@@ -1,0 +1,9 @@
+# Dux fills these in with every theme. ADDON_DIR is this folder, CONFIG_DIR is ~/.config.
+[templates.cava]
+input_path = 'ADDON_DIR/cava.theme'
+output_path = 'CONFIG_DIR/cava/themes/dux'
+post_hook = 'pkill -USR2 -u "$(id -u)" -x cava || true'
+
+[templates.btop]
+input_path = 'ADDON_DIR/btop.theme'
+output_path = 'CONFIG_DIR/btop/themes/dux.theme'

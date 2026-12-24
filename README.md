@@ -101,6 +101,26 @@ Choose these in the installer, or run the `install.sh` of each in `extras/`:
 - `smooth-focus`: niri with a smooth fade when the focus changes
 - `lone-super`: open the launcher by tapping Super
 
+## Add-ons
+
+Anything of your own, or to share, is a plugin of Dux with extra files. Switch it on and off in Dux's settings, under Plugins.
+The "Add-ons" plugin that does this works with niri, Hyprland and Mango; the rest of these dotfiles is for niri.
+
+```sh
+dux-addon new myThing   # makes ~/.config/dms/plugins/myThing and switches it on
+```
+
+| file in it | what it does while the add-on is on |
+|---|---|
+| `niri.kdl`, `hyprland.lua`, `mango.conf` | keys, window rules, animations and so on; only the running compositor's file is used |
+| `matugen.toml` | colours for other programs from every theme, with Dux's matugen templates |
+| `Addon.qml` | anything else: it is an ordinary plugin, so it can run commands, react to the battery or add to the launcher |
+
+After adding a file to an add-on that is on: `dms ipc call addons apply`. An add-on that needs programs lists them as
+`dependencies` in its `plugin.json`. To share one, move its folder to `home/.config/dms/plugins/`; the installer then offers it.
+
+The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
+
 ## Change it
 
 | | |

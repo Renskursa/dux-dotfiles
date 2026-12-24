@@ -39,6 +39,15 @@ features=(
     'lone-super|off|Launcher on a tap of Super|With keyd, which runs for the whole system|keyd'
     'smooth-focus|off|Gliding focus fade|Builds its own niri, which takes minutes, and again after each niri update|git cargo=rust clang'
 )
+# Add-ons are plugins of Dux that say so in their plugin.json, and need no line above; see dux-addon --help.
+addons=$(python3 -c '
+import glob, json, sys
+for path in sorted(glob.glob(sys.argv[1] + "/*/plugin.json")):
+    p = json.load(open(path))
+    if "addon" in p.get("capabilities", []):
+        print(p["id"], "off", *(p[k].replace("|", "/") for k in ("name", "description")), " ".join(p.get("dependencies", [])), sep="|")
+' "$repo/home/.config/dms/plugins" || true) # without python3 there are none to offer yet
+[ -z "$addons" ] || { features+=('Add-ons'); mapfile -t -O "${#features[@]}" features <<< "$addons"; }
 
 arch() { command -v pacman > /dev/null; }
 enabled() { systemctl --user is-enabled -q "$1" 2> /dev/null; }
@@ -307,9 +316,18 @@ change() { # add or del, and the key
 }
 changes() { is "$1_$2" || [ -d "$repo/extras/$2" ]; }
 
+# For a desktop that was set up before there were add-ons. Where Dux is not running, arrange() sees to it.
+addons_on() {
+    dms ipc call plugin-scan scan > /dev/null 2>&1 || return 0
+    for _ in {1..20}; do # a new folder is found a moment after the scan
+        case $(dms ipc call plugins enable addons 2> /dev/null) in *SUCCESS*) return 0 ;; esac
+        sleep 0.25
+    done
+}
+
 # Which plugins are on, and where the cards go if there are new ones. Needs niri's screens, so it may have to wait for a login.
 arrange() {
-    local key on=() how=keep
+    local key on=(addons) how=keep
     settled && [ ! -e "$pending" ] && [ -z "${want[look]}" ] || how=scene
     for key in "${keys[@]}"; do
         plugin "$key" && [ -n "${want[$key]}" ] || continue
@@ -335,6 +353,7 @@ setup() {
     installed || must "Remembering your own settings" remember
     must "Files of Dux" dux_defaults
     must "Files and services" link
+    addons_on
     for key in "${keys[@]}"; do
         [ "${want[$key]}" != "${has[$key]}" ] || continue
         ! plugin "$key" && [ "$key" != look ] || arranged=1
@@ -359,6 +378,7 @@ update() {
     installed || { echo "Nothing is installed yet: run install.sh"; exit 1; }
     look_around ""
     must "Files and services" link
+    addons_on
     [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
     step "Restarting" systemctl --user try-restart dms dux-cursor dux-colors dux-depth
 }
@@ -377,6 +397,7 @@ put_back() {
     # What the services wrote
     rm -rf ~/.config/niri/{window-effects,video-now}.kdl ~/.config/gtk-4.0/dux-glass.css ~/.config/ghostty/dux-light.conf \
         ~/.local/share/dux-depth ~/.local/state/dux-{check,theme,style}.json ~/.local/state/dux-effect "$pending"
+    rm -f ~/.config/{niri,hypr,mango}/dms/addons.{kdl,lua,conf} ~/.config/matugen/dms/configs/addon-*.toml
     # What you made stays, next to what is not put back.
     mkdir -p "$saved"
     for f in "${dms_files[@]}" .local/share/dux-themes; do

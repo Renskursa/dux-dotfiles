@@ -1,0 +1,13 @@
+{
+    "id": "addons",
+    "name": "Add-ons",
+    "description": "Lets plugins bring compositor settings and colours for other programs",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./AddonsDaemon.qml",
+    "icon": "extension",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["settings_read", "process"]
+}

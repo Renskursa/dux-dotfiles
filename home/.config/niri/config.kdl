@@ -115,4 +115,7 @@ binds {
     Mod+Alt+TouchpadScrollDown  { set-window-height "-2%"; }
 }
 
+// What the add-ons that are on bring, see dux-addon. local.kdl still wins.
+include optional=true "dms/addons.kdl"
+
 include optional=true "local.kdl"

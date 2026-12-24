@@ -1,0 +1,69 @@
+#!/usr/bin/env python3
+"""Add-ons of your own.
+
+  dux-addon new NAME    an empty one in ~/.config/dms/plugins/NAME, switched on
+
+An add-on is a plugin of Dux, so it is switched on and off in Dux's settings, under Plugins. Fill in what you need and
+delete the rest:
+
+  niri.kdl, hyprland.lua, mango.conf   settings for that compositor while the add-on is on: keys, window rules, anything
+  matugen.toml                         colours for other programs from every theme, with Dux's matugen templates
+  Addon.qml                            anything else: it is an ordinary plugin of Dux
+
+After adding one of these files to an add-on that is already on: dms ipc call addons apply
+To share one, move its folder to home/.config/dms/plugins/ in the dotfiles; install.sh then offers it.
+"""
+import json, os, re, subprocess, sys, time
+
+PLUGINS = os.path.expanduser('~/.config/dms/plugins')
+
+
+def files(name):
+    manifest = {'id': name, 'name': name, 'description': 'My add-on', 'version': '1.0.0', 'author': 'me', 'type': 'daemon',
+                'capabilities': ['addon'], 'component': './Addon.qml', 'icon': 'extension', 'permissions': []}
+    return {
+        'plugin.json': json.dumps(manifest, indent=4) + '\n',
+        'Addon.qml': 'import QtQuick\n\nItem {\n    // Set by Dux.\n    property string pluginId\n    property var pluginService: null\n}\n',
+        'niri.kdl': '// niri, while this add-on is on. For example:\n// window-rule {\n//     match app-id="^mpv$"\n//     open-fullscreen true\n// }\n',
+        'hyprland.lua': '-- Hyprland, while this add-on is on. For example:\n-- hl.window_rule({ match = { class = "^(mpv)$" }, fullscreen = true })\n',
+        'mango.conf': '# Mango, while this add-on is on.\n',
+        'matugen.toml': ('# Colours for other programs. ADDON_DIR is this folder, CONFIG_DIR is ~/.config. For example:\n'
+                         "# [templates.myprogram]\n# input_path = 'ADDON_DIR/myprogram.template'\n# output_path = 'CONFIG_DIR/myprogram/colors'\n"
+                         '# and in the template: {{colors.primary.default.hex}}\n'),
+    }
+
+
+def dms(*args):
+    """What Dux answers. It exits with 0 also when that is a no."""
+    try:
+        return subprocess.run(['dms', 'ipc', 'call', *args], capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.SubprocessError):
+        return ''
+
+
+def switch_on(name):
+    if not dms('plugin-scan', 'scan'):
+        return False
+    for _ in range(20):  # a new folder is found a moment after the scan
+        if 'SUCCESS' in dms('plugins', 'enable', name):
+            return True
+        time.sleep(0.25)
+    return False
+
+
+args = sys.argv[1:]
+if len(args) != 2 or args[0] != 'new':
+    print(__doc__.strip())
+    sys.exit(0 if args in ([], ['-h'], ['--help']) else 1)
+name = args[1]
+if not re.fullmatch(r'[A-Za-z][A-Za-z0-9]*', name):
+    sys.exit('A name is letters and digits, starting with a letter: Dux wants that of its plugins.')
+folder = f'{PLUGINS}/{name}'
+if os.path.exists(folder):
+    sys.exit(f'There is already a plugin in {folder}')
+os.makedirs(folder)
+for file, text in files(name).items():
+    with open(f'{folder}/{file}', 'w') as f:
+        f.write(text)
+on = switch_on(name)
+print(f"{folder}\n{'It is on.' if on else 'Switch it on in Dux settings, under Plugins.'} After filling it in: dms ipc call addons apply")

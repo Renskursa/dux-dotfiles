@@ -37,7 +37,7 @@ CARDS = {
 CLOCKS = {'digits': (900, 420), 'stacked': (430, 560), 'day': (1150, 400), 'dots': (900, 340), 'hands': (470, 470), 'words': (760, 430)}
 MEDIA = {'tall': (365, 428, 240, 300), 'wide': (430, 190, 300, 130), 'strip': (430, 84, 300, 76)}
 LAYOUTS = {'scene': list(CARDS), 'split': ['clock', 'media', 'discord'], 'minimal': ['clock', 'media'], 'keep': []}
-DAEMONS = ('wallpaperScene', 'videoFocus', 'appIcons')  # the plugins without a card that one can do without
+DAEMONS = ('wallpaperScene', 'videoFocus', 'appIcons', 'addons')  # the plugins without a card that one can do without
 # Where the AI tools that the card can show keep their things.
 AI = {'claude': '.claude', 'codex': '.codex', 'agy': '.gemini/antigravity-cli', 'opencode': '.local/share/opencode', 'ollama': '.ollama'}
 EDGE, GAP, BAR, DOCK = 23, 14, 64, 96  # room at the edges of a screen, and at those with a bar or the dock
@@ -273,7 +273,10 @@ def main():
     a.add_argument('--print', metavar='PICTURE', help='changes nothing, but prints the places for this wallpaper')
     a = a.parse_args()
     plugins = load(PLUGINS)
-    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS) if a.plugins else ():
+    shipped = os.path.realpath(__file__ + '/../../../.config/dms/plugins')
+    # The add-ons among them are on only if asked for.
+    addons = [p for p in os.listdir(shipped) if 'addon' in load(f'{shipped}/{p}/plugin.json').get('capabilities', [])]
+    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons) if a.plugins else ():
         plugins.setdefault(plugin, {})['enabled'] = plugin in (*a.plugins, 'clockCard')
     if a.name == 'keep':
         return restarted({PLUGINS: plugins})
