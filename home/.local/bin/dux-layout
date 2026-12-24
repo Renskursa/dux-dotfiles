@@ -255,7 +255,7 @@ def restarted(files):
     finally:
         subprocess.run(['systemctl', '--user', 'start', 'dms'], check=True)
 
-def main():
+def arguments():
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     a.add_argument('name', choices=LAYOUTS)
     a.add_argument('--clock')
@@ -271,21 +271,118 @@ def main():
     a.add_argument('--look', nargs='?', const=os.path.realpath(__file__ + '/../../../../look.json'), help='a file with settings for Dux to set as well, usually look.json')
     a.add_argument('--plugins', type=lambda v: v.split(','))
     a.add_argument('--print', metavar='PICTURE', help='changes nothing, but prints the places for this wallpaper')
-    a = a.parse_args()
-    plugins = load(PLUGINS)
+    return a.parse_args()
+
+def switch(plugins, chosen):
+    """Of the plugins that belong to this, those chosen on and the others off"""
     shipped = os.path.realpath(__file__ + '/../../../.config/dms/plugins')
     # The add-ons among them are on only if asked for.
     addons = [p for p in os.listdir(shipped) if 'addon' in load(f'{shipped}/{p}/plugin.json').get('capabilities', [])]
-    asked = [p for p in a.plugins or () if p != 'none']
-    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons, *asked) if a.plugins else ():
-        plugins.setdefault(plugin, {})['enabled'] = plugin in (*a.plugins, 'clockCard')
+    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons, *(p for p in chosen if p != 'none')):
+        plugins.setdefault(plugin, {})['enabled'] = plugin in (*chosen, 'clockCard')
+
+def named(*screens):
+    """Screens the way Dux writes them down"""
+    return [{'name': s['name'], 'model': s['model']} for s in screens]
+
+def face(clock):
+    return {'face': clock} if clock in CLOCKS else {'face': 'custom', 'code': clock}
+
+def around(them, code):
+    """The place that a clock names for itself around whoever is in front, in parts of the picture"""
+    return them and code and [them[0] + code[0] * them[2], them[1] + code[1] * them[3], code[2] * them[2], code[3] * them[3]]
+
+def shows(at, screen):
+    """Whether nearly all of a place is on the screen"""
+    return min(at[0] + at[2], screen['w']) - max(at[0], 0) >= 0.8 * at[2] and min(at[1] + at[3], screen['h']) - max(at[1], 0) >= 0.8 * at[3]
+
+def set_cards(a, clock, places, settings, positions, plugins):
+    """The cards on the desktop: those in places on and there, the others off"""
+    instances = {i['id']: i for i in settings['desktopWidgetInstances']}
+    first = {'media': {'artStyle': 'square', 'showLyrics': True, 'hideWhenIdle': True}, 'ai': {tool: os.path.exists(f'{HOME}/{p}') for tool, p in AI.items()}}
+    special = {'clock': face(clock), 'gaming': {'showOnOverlay': True, 'clickThrough': True}}
+    for card, (plugin, title, *_) in CARDS.items():
+        id = f'dw_{plugin.lower()}_1'
+        if card in places:
+            place, screen = places[card]
+            if id not in instances:
+                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first.get(card, {})}
+                settings['desktopWidgetInstances'].append(instances[id])
+            instances[id]['config'].update({
+                'displayPreferences': named(screen),
+                'background': 'none' if card == 'clock' else a.back or ('art' if card == 'media' else 'surface'),
+                'look': a.drawn, 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0,
+                'behind': a.name == 'scene' and card != 'gaming' and (card == 'clock' or not a.front), **special.get(card, {})})
+            positions[id] = {screen['name']: anchored(place, screen)}
+            plugins.setdefault(plugin, {})['enabled'] = True
+        if id in instances:
+            instances[id]['enabled'] = card in places
+
+def set_lock_screen(a, clock, plain, places, stage, others, looks, settings, positions, plugins):
+    """Clock and music as on the desktop, a plain clock on the other screens, and the password where there is room"""
+    lock = {i['id']: i for i in settings.get('lockScreenWidgetInstances') or []}
+    if 'lock_clockcard' not in lock:
+        return
+    for id, plugin, title in ('lock_sideclock', 'clockCard', 'Clock on the other screens'), ('lock_logincard', 'loginCard', 'Login Screen'):
+        if id not in lock:
+            lock[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': {'background': 'none', 'behind': plugin == 'clockCard'}}
+    settings['lockScreenWidgetInstances'] = [lock['lock_logincard']] + [i for i in lock.values() if i['id'] != 'lock_logincard']  # the first is on top
+    plugins.setdefault('loginCard', {})['enabled'] = True
+
+    there = {s['name']: arrange(s, ['media'] if s is stage else [], looks[s['name']][0], True, edges(settings, s), plain) for s in (stage, *others)}
+    there[stage['name']].update({c: p for c, (p, s) in places.items() if s is stage})
+    drawn = covers(a.drawn) if a.drawn else None
+    for id, part, enabled, config in (
+            ('lock_logincard', '', drawn is not None, {'look': a.drawn, 'displayPreferences': ['all']}), ('lock_clockcard', 'clock', True, {**face(clock), 'displayPreferences': named(stage)}),
+            ('lock_sideclock', 'clock', bool(others), {'face': plain, 'displayPreferences': named(*others)}), ('lock_mediacard', 'media', True, {'displayPreferences': named(stage)}),
+            ('lock_notifications', 'notifications', True, {}), ('lock_status', 'status', True, {}), ('lock_power', 'power', True, {})):
+        if id in lock:
+            lock[id]['enabled'] = enabled and part not in (drawn or [])
+            lock[id].setdefault('config', {}).update(config)
+    for id, part, on in ('lock_clockcard', 'clock', [stage]), ('lock_sideclock', 'clock', others), ('lock_mediacard', 'media', [stage]):
+        positions[id] = {s['name']: anchored(there[s['name']][part], s) for s in on}
+    if 'lock_auth' in lock:
+        set_password(a.login, there, stage, others, looks, lock, settings, positions)
+
+def set_password(login, there, stage, others, looks, lock, settings, positions):
+    """The password on every lock screen, with the notifications below it, or above it where that is too low"""
+    positions['lock_auth'], positions['lock_notifications'] = {}, {}
+    for s in (stage, *others):
+        taken = there[s['name']]
+        if login and s is stage:
+            x, y, *_ = looks[s['name']][1](float(login[0]), float(login[1]), 0, 0)
+        else:
+            x, y, w, h = signing(s, looks[s['name']][0], [taken[c] for c in ('clock', 'media') if c in taken], edges(settings, s))
+            x, y = x + w // 2, y + h // 2
+        # On a small screen the password goes before the music.
+        if s is stage and 'lock_mediacard' in lock and not apart(taken['media'], (x - LOGIN[0] // 2, y - LOGIN[1] // 2, *LOGIN)):
+            lock['lock_mediacard']['enabled'] = False
+        # By their middles, as each style has its own size.
+        across = {'x': x - s['w'] / 2, 'anchorX': 'center'}
+        positions['lock_auth'][s['name']] = {**across, 'y': y - s['h'] / 2, 'anchorY': 'center'}
+        positions['lock_notifications'][s['name']] = {**across, **({'y': y + 90} if y < 0.75 * s['h'] else {'y': s['h'] - y + 60, 'anchorY': 'end'})}
+    lock['lock_auth'].setdefault('config', {}).update(style=login[2] if login and len(login) > 2 else 'expressive', syncPositionAcrossScreens=False)
+    lock.get('lock_notifications', {}).setdefault('config', {})['syncPositionAcrossScreens'] = False
+
+def set_bars(settings, stage, others):
+    """A full bar on the main screen, a simpler one on the others"""
+    bars = {b['id']: b for b in settings.get('barConfigs') or []}
+    if 'sides' in bars:
+        bars['default']['screenPreferences'] = named(stage)
+        bars['sides'].update(enabled=bool(others), screenPreferences=named(*others))
+
+def main():
+    a = arguments()
+    plugins = load(PLUGINS)
+    if a.plugins:
+        switch(plugins, a.plugins)
     if a.name == 'keep':
         return restarted({PLUGINS: plugins})
-    all_screens = screens()
-    main = next((s for s in all_screens if s['name'] == a.screen), None) if a.screen else all_screens[0]
-    if not main:
-        sys.exit(f"No screen {a.screen}, only {', '.join(s['name'] for s in all_screens)}")
-    others = [s for s in all_screens if s is not main]
+    every = screens()
+    stage = next((s for s in every if s['name'] == a.screen), None) if a.screen else every[0]
+    if not stage:
+        sys.exit(f"No screen {a.screen}, only {', '.join(s['name'] for s in every)}")
+    others = [s for s in every if s is not stage]
     # A theme cannot know what there is here.
     cards, scene = [c for c in a.cards or LAYOUTS[a.name] if a.cards and not a.print or wanted(c, plugins)], a.name == 'scene'
     if set(cards) - set(CARDS):
@@ -298,99 +395,35 @@ def main():
     if a.print:
         session.update(wallpaperPath=a.print, perMonitorWallpaper=False)
         settings['wallpaperFillMode'] = 'Fill'
-    look = {s['name']: looked(s, session, settings) for s in all_screens}
-    full = {name: l[0] for name, l in look.items()}
+    looks = {s['name']: looked(s, session, settings) for s in every}
+    full, placed, them = looks[stage['name']]
 
     positions = session.setdefault('desktopWidgetInstancePositions', {})
-    instances = {i['id']: i for i in settings.setdefault('desktopWidgetInstances', [])}
-    now = instances.get('dw_clockcard_1', {}).get('config', {})
+    now = next((i['config'] for i in settings.setdefault('desktopWidgetInstances', []) if i['id'] == 'dw_clockcard_1'), {})
     clock = a.clock or (now.get('code') if now.get('face') == 'custom' else now.get('face')) or 'digits'
-    plain, around = (clock, None) if clock in CLOCKS else custom(clock)
-    _, placed, them = look[main['name']]
-    at = a.at
-    if not at and scene and them and around:
-        at = [them[0] + around[0] * them[2], them[1] + around[1] * them[3], around[2] * them[2], around[3] * them[3]]
+    plain, code = (clock, None) if clock in CLOCKS else custom(clock)
+    at = a.at or scene and around(them, code)
     at = at and placed(*at)
-    if around and not at or at and (min(at[0] + at[2], main['w']) - max(at[0], 0) < 0.8 * at[2] or min(at[1] + at[3], main['h']) - max(at[1], 0) < 0.8 * at[3]):
+    if code and not at or at and not shows(at, stage):
         clock, at = plain, None  # nobody to go around, or that part of the picture does not show on this screen
-    places = {c: (p, main) for c, p in arrange(main, [c for c in cards if c != 'gaming'], full[main['name']], scene, edges(settings, main), clock, a.media, at).items() if c in cards}
-    places.update({c: (tuple(round(v * s) for v, s in zip(p, (main['w'], main['h']) * 2)), main) for c, p in a.put if c in cards})
+
+    places = {c: (p, stage) for c, p in arrange(stage, [c for c in cards if c != 'gaming'], full, scene, edges(settings, stage), clock, a.media, at).items() if c in cards}
+    places.update({c: (tuple(round(v * s) for v, s in zip(p, (stage['w'], stage['h']) * 2)), stage) for c, p in a.put if c in cards})
     if a.drawn:
         places = {c: (roomy(p, a.drawn, CARDS[c][0], s), s) for c, (p, s) in places.items()}
     if 'gaming' in cards:
         # Never over the game itself, so rather on another screen.
-        side = (others or [main])[0]
-        places['gaming'] = (arrange(side, ['gaming'], full[side['name']], False, edges(settings, side))['gaming'], side)
-    for card, (plugin, title, *_) in CARDS.items():
-        id = f'dw_{plugin.lower()}_1'
-        if card in places:
-            place, screen = places[card]
-            if id not in instances:
-                first = {'media': {'artStyle': 'square', 'showLyrics': True, 'hideWhenIdle': True}, 'ai': {tool: os.path.exists(f'{HOME}/{p}') for tool, p in AI.items()}}
-                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first.get(card, {})}
-                settings['desktopWidgetInstances'].append(instances[id])
-            instances[id]['config'].update({
-                'displayPreferences': [{'name': screen['name'], 'model': screen['model']}],
-                'background': 'none' if card == 'clock' else a.back or ('art' if card == 'media' else 'surface'),
-                'look': a.drawn, 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0, 'behind': scene and card != 'gaming' and (card == 'clock' or not a.front),
-                **({'showOnOverlay': True, 'clickThrough': True} if card == 'gaming' else ({'face': clock} if clock in CLOCKS else {'face': 'custom', 'code': clock}) if card == 'clock' else {})})
-            positions[id] = {screen['name']: anchored(place, screen)}
-            plugins.setdefault(plugin, {})['enabled'] = True
-        if id in instances:
-            instances[id]['enabled'] = card in places
+        side = (others or [stage])[0]
+        places['gaming'] = (arrange(side, ['gaming'], looks[side['name']][0], False, edges(settings, side))['gaming'], side)
+    set_cards(a, clock, places, settings, positions, plugins)
     for daemon in ('themeSwitcher', *DAEMONS):
         plugins.setdefault(daemon, {}).setdefault('enabled', True)
     plugins.setdefault('wallpaperScene', {}).update(enabled=scene and (not a.plugins or 'wallpaperScene' in a.plugins), screen=a.screen or plugins.get('wallpaperScene', {}).get('screen', 'largest'))
-
-    # The lock screen: clock and music as on the desktop, a plain clock on the other screens, and the password where there is room.
-    lock = {i['id']: i for i in settings.get('lockScreenWidgetInstances') or []}
-    if 'lock_clockcard' in lock:
-        for id, plugin, title in ('lock_sideclock', 'clockCard', 'Clock on the other screens'), ('lock_logincard', 'loginCard', 'Login Screen'):
-            if id not in lock:
-                lock[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': {'background': 'none', 'behind': plugin == 'clockCard'}}
-        settings['lockScreenWidgetInstances'] = [lock['lock_logincard']] + [i for i in lock.values() if i['id'] != 'lock_logincard']  # the first is on top
-        plugins.setdefault('loginCard', {})['enabled'] = True
-        there = {s['name']: arrange(s, ['media'] if s is main else [], full[s['name']], True, edges(settings, s), plain) for s in all_screens}
-        there[main['name']].update({c: p for c, (p, s) in places.items() if s is main})
-        drawn = covers(a.drawn) if a.drawn else None
-        on = lambda *screens: [{'name': s['name'], 'model': s['model']} for s in screens]
-        face = {'face': clock} if clock in CLOCKS else {'face': 'custom', 'code': clock}
-        for id, part, enabled, config in (
-                ('lock_logincard', '', drawn is not None, {'look': a.drawn, 'displayPreferences': ['all']}), ('lock_clockcard', 'clock', True, {**face, 'displayPreferences': on(main)}),
-                ('lock_sideclock', 'clock', bool(others), {'face': plain, 'displayPreferences': on(*others)}), ('lock_mediacard', 'media', True, {'displayPreferences': on(main)}),
-                ('lock_notifications', 'notifications', True, {}), ('lock_status', 'status', True, {}), ('lock_power', 'power', True, {})):
-            if id in lock:
-                lock[id]['enabled'] = enabled and part not in (drawn or [])
-                lock[id].setdefault('config', {}).update(config)
-        positions['lock_clockcard'] = {main['name']: anchored(there[main['name']]['clock'], main)}
-        positions['lock_sideclock'] = {s['name']: anchored(there[s['name']]['clock'], s) for s in others}
-        positions['lock_mediacard'] = {main['name']: anchored(there[main['name']]['media'], main)}
-        if 'lock_auth' in lock:
-            positions['lock_auth'], positions['lock_notifications'] = {}, {}
-            for s in all_screens:
-                if a.login and s is main:
-                    x, y, *_ = placed(float(a.login[0]), float(a.login[1]), 0, 0)
-                else:
-                    x, y, w, h = signing(s, full[s['name']], [there[s['name']][c] for c in ('clock', 'media') if c in there[s['name']]], edges(settings, s))
-                    x, y = x + w // 2, y + h // 2
-                # On a small screen the password goes before the music.
-                if s is main and 'lock_mediacard' in lock and not apart(there[s['name']]['media'], (x - LOGIN[0] // 2, y - LOGIN[1] // 2, *LOGIN)):
-                    lock['lock_mediacard']['enabled'] = False
-                # By their middles, as each style has its own size; notifications below it, or above it where that is too low.
-                across = {'x': x - s['w'] / 2, 'anchorX': 'center'}
-                positions['lock_auth'][s['name']] = {**across, 'y': y - s['h'] / 2, 'anchorY': 'center'}
-                positions['lock_notifications'][s['name']] = {**across, **({'y': y + 90} if y < 0.75 * s['h'] else {'y': s['h'] - y + 60, 'anchorY': 'end'})}
-            lock['lock_auth'].setdefault('config', {}).update(style=a.login[2] if a.login and len(a.login) > 2 else 'expressive', syncPositionAcrossScreens=False)
-            lock.get('lock_notifications', {}).setdefault('config', {})['syncPositionAcrossScreens'] = False
+    set_lock_screen(a, clock, plain, places, stage, others, looks, settings, positions, plugins)
     if a.print:
         return print(json.dumps({'settings': {k: settings.get(k) or [] for k in ('desktopWidgetInstances', 'lockScreenWidgetInstances')},
                                  'session': {'desktopWidgetInstancePositions': positions}}))
-    # A full bar on the main screen, a simpler one on the others.
-    bars = {b['id']: b for b in settings.get('barConfigs') or []}
-    if 'sides' in bars:
-        bars['default']['screenPreferences'] = [{'name': main['name'], 'model': main['model']}]
-        bars['sides'].update(enabled=bool(others), screenPreferences=[{'name': s['name'], 'model': s['model']} for s in others])
-
+    set_bars(settings, stage, others)
     restarted({SETTINGS: settings, PLUGINS: plugins, SESSION: session})
     print(f'Layout {a.name}:', ', '.join(places))
 

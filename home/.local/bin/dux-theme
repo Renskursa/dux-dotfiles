@@ -237,30 +237,33 @@ def listed():
     return [{'name': n, 'title': title(n), 'current': n == now, 'shipped': shipped(n), 'wallpaper': wallpaper(n), 'changed': os.path.exists(f'{THEMES}/{n}/state.json'),
              'picture': f'{THEMES}/{n}/preview.jpg' if os.path.exists(f'{THEMES}/{n}/preview.jpg') else wallpaper(n)} for n in names()]
 
-a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-a.add_argument('name', nargs='?')
-a.add_argument('--save', metavar='TITLE')
-a.add_argument('--remove', metavar='NAME')
-# For the picker, which is what sets things in Dux.
-for quiet in ('--use', '--used', '--list', '--fit'):
-    a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit') else {}))
-a = a.parse_args()
-for name in (a.name, a.remove, a.use, a.used):
-    if name and name not in names():
-        sys.exit(f"There is no theme {name}, only {', '.join(names())}")
-if a.save:
-    keep(a.save)
-elif a.remove:
-    remove(a.remove)
-elif a.use:
-    use(a.use)
-elif a.fit:
-    fit()
-elif a.used:
-    mark(a.used, desktop())
-elif a.name:
-    subprocess.run(['dms', 'ipc', 'call', 'themes', 'use', a.name], check=True)
-elif a.list:
-    print(json.dumps(listed()))
-else:
-    print('\n'.join(('* ' if t['current'] else '  ') + t['name'].ljust(20) + t['title'] for t in listed()))
+def main():
+    a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    a.add_argument('name', nargs='?')
+    a.add_argument('--save', metavar='TITLE')
+    a.add_argument('--remove', metavar='NAME')
+    # For the picker, which is what sets things in Dux.
+    for quiet in ('--use', '--used', '--list', '--fit'):
+        a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit') else {}))
+    a = a.parse_args()
+    for name in (a.name, a.remove, a.use, a.used):
+        if name and name not in names():
+            sys.exit(f"There is no theme {name}, only {', '.join(names())}")
+    if a.save:
+        keep(a.save)
+    elif a.remove:
+        remove(a.remove)
+    elif a.use:
+        use(a.use)
+    elif a.fit:
+        fit()
+    elif a.used:
+        mark(a.used, desktop())
+    elif a.name:
+        subprocess.run(['dms', 'ipc', 'call', 'themes', 'use', a.name], check=True)
+    elif a.list:
+        print(json.dumps(listed()))
+    else:
+        print('\n'.join(('* ' if t['current'] else '  ') + t['name'].ljust(20) + t['title'] for t in listed()))
+
+main()
