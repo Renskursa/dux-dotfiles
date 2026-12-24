@@ -5,6 +5,7 @@ import qs.Common
 import qs.Services
 import qs.Modules.Plugins
 import "../../widgets-shared"
+import "../../widgets-shared/tools/Files.js" as Files
 
 // A clock on the card that the other widgets use, or without one behind whoever is in the wallpaper.
 DesktopPluginComponent {
@@ -119,7 +120,7 @@ DesktopPluginComponent {
         onFileChanged: reload()
         onPathChanged: if (!path) custom.show("", "")
         onLoadFailed: custom.show("", "")
-        onLoaded: custom.show(text(), "file://" + path.split("/").map(encodeURIComponent).join("/"))
+        onLoaded: custom.show(text(), Files.url(path))
     }
 
     // Made from the text itself: Qt does not notice new files, and keeps old ones.

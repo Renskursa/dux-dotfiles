@@ -4,6 +4,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
+import "tools"
 
 // Media, clock and weather in the bar step aside while their cards can be seen. This lives as long as Dux does: cards
 // come and go, also two at a time, and one that took over a hidden item would later put it "back" to hidden.
@@ -75,14 +76,7 @@ Item {
 
         visible: false
 
-        Behavior on reveal {
-            enabled: !Theme.reduceMotion
-            NumberAnimation {
-                duration: Theme.expressiveDurations.expressiveFastSpatial
-                easing.type: Easing.BezierSpline
-                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-            }
-        }
+        Glide on reveal { curve: Theme.expressiveCurves.expressiveEffects }
 
         function find(): void {
             const found = BarWidgetService.getWidget(widgetId, screenName);

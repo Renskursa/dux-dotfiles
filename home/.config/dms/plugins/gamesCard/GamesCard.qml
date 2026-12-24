@@ -7,6 +7,7 @@ import Quickshell.Io
 import Quickshell.Widgets
 import qs.Common
 import "../../widgets-shared"
+import "../../widgets-shared/tools/Files.js" as Files
 
 // The Steam or Lutris game played last, with its own artwork, and the two before it.
 CardBase {
@@ -81,7 +82,7 @@ CardBase {
     }
 
     function url(path: string): string {
-        return path ? "file://" + path.split("/").map(encodeURIComponent).join("/") : "";
+        return path ? Files.url(path) : "";
     }
 
     ClippingRectangle {

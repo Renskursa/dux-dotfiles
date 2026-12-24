@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.DCommon.Widgets
 import qs.Widgets
+import "../../widgets-shared/tools/Files.js" as Files
 
 // Write a clock yourself: pick a saved one or start a new one, change its code, save it under a name.
 // They are files in ~/.config/dms/clocks. Those that come with the dotfiles are links and stay as they are.
@@ -69,7 +70,7 @@ Item {
         name = title.text = free;
         problem = "";
         try {
-            Qt.createQmlObject(editor.text, trial, "file://" + file.path.split("/").map(encodeURIComponent).join("/")).destroy();
+            Qt.createQmlObject(editor.text, trial, Files.url(file.path)).destroy();
         } catch (e) {
             problem = e.qmlErrors?.map(p => `Line ${p.lineNumber}: ${p.message}`).join("\n") ?? String(e);
         }

@@ -3,6 +3,7 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import qs.Services
+import "tools/Files.js" as Files
 
 // The layers of one screen's wallpaper, as dux-depth made them, and how far they have moved.
 Item {
@@ -39,7 +40,7 @@ Item {
         return Scene.on(wallpaper, effect);
     }
     function file(name: string): string {
-        return info ? "file://" + (folder + "/" + (info.at ? info.at + "/" : "") + name).split("/").map(encodeURIComponent).join("/") : "";
+        return info ? Files.url([folder, info.at, name].filter(Boolean).join("/")) : "";
     }
 
     onFolderChanged: info = null

@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import Quickshell
-import Quickshell.Io
 import Quickshell.Services.Mpris
 import qs.Common
 import qs.Services
@@ -12,6 +11,8 @@ import qs.Modules.Plugins
 import qs.Modules.DDash
 import qs.Modules.DDash.Media
 import "../../widgets-shared"
+import "../../widgets-shared/tools"
+import "parts"
 
 // The dash's media player as a desktop card. Colours, art shape, seekbar and transport are Dux's own
 // components, so theme, shape and motion settings carry over.
@@ -55,65 +56,11 @@ DesktopPluginComponent {
 
     visible: !(idle && hideWhenIdle && !own.shown && !DesktopWidgetRegistry.editing)
 
-    // === The bar's media item and clock step aside while their desktop widgets can be seen ===
-    readonly property bool hideOnBar: pluginData.hideOnBar ?? true
-    readonly property bool hideClockOnBar: pluginData.hideClockOnBar ?? true
     readonly property var panel: lockScreen ? null : QsWindow.window
     readonly property string screenName: panel?.screen?.name ?? screen?.name ?? ""
-    readonly property bool editingBar: BarWidgetService.editingBarId !== "" && BarWidgetService.editingScreenName === screenName
 
-    readonly property bool mediaInView: visible && !idle && !!panel && inView(at.x, at.y, width, height)
-    readonly property var clockInstance: (SettingsData.desktopWidgetInstances ?? []).find(i => ["desktopClock", "clockCard"].includes(i.widgetType) && i.enabled !== false && DesktopWidgetRegistry.showsOnScreen(i.config?.displayPreferences, panel?.screen)) ?? null
-    readonly property bool clockInView: !!clockInstance && inView(clockPlace.widgetX, clockPlace.widgetY, clockPlace.widgetWidth, clockPlace.widgetHeight)
-
-    DesktopWidgetGeometry {
-        id: clockPlace
-        instanceId: root.clockInstance?.id ?? ""
-        instanceData: root.clockInstance
-        screen: root.panel?.screen ?? null
-    }
-
-    // niri does not say where tiled windows are, only how wide they are. Columns start at the left edge
-    // and scroll once they no longer fit, so their total width tells whether they reach a widget.
-    function inView(left: real, top: real, w: real, h: real): bool {
-        if (!CompositorService.isNiri || !screenName)
-            return false;
-        const workspace = NiriService.allWorkspaces.find(ws => ws.output === screenName && ws.is_active);
-        if (!workspace)
-            return false;
-        const enough = 0.25; // of the widget may be hidden
-        const gap = SettingsData.niriLayoutGapsOverride >= 0 ? SettingsData.niriLayoutGapsOverride : 4;
-        const columns = {};
-        for (const win of NiriService.windows) {
-            if (win.workspace_id !== workspace.id || !win.layout)
-                continue;
-            const [tileWidth, tileHeight] = win.layout.tile_size;
-            if (!win.is_floating) {
-                const column = win.layout.pos_in_scrolling_layout?.[0] ?? 1;
-                columns[column] = Math.max(columns[column] ?? 0, tileWidth);
-                continue;
-            }
-            const at = win.layout.tile_pos_in_workspace_view;
-            if (!at)
-                continue;
-            const overlapX = Math.min(left + w, at[0] + tileWidth) - Math.max(left, at[0]);
-            const overlapY = Math.min(top + h, at[1] + tileHeight) - Math.max(top, at[1]);
-            if (overlapX > 0 && overlapY > 0 && overlapX * overlapY > enough * w * h)
-                return false;
-        }
-        const reach = Object.values(columns).reduce((sum, width) => sum + width + gap, 0);
-        return reach <= left + w * enough;
-    }
-
-    // The clock card can show the weather too, and then the bar's copy goes with the bar's clock.
-    readonly property bool weatherOnClock: clockInstance?.widgetType === "clockCard" && (clockInstance.config?.showWeather ?? true) && SettingsData.weatherEnabled
-
-    // Not on the lock screen: its card is another one, and the bar is not in sight there.
-    readonly property bool hidesMedia: hideOnBar && mediaInView && !editingBar
-    readonly property bool hidesClock: hideClockOnBar && !!panel && clockInView && !editingBar
-    readonly property bool hidesWeather: hidesClock && weatherOnClock
-    Component.onCompleted: BarItems.add(root)
-    Component.onDestruction: BarItems.remove(root)
+    OnBar { card: root }
+    SongLength { player: deck }
 
     // What Dux's media components expect of the dash's media tab.
     QtObject {
@@ -132,47 +79,6 @@ DesktopPluginComponent {
     MediaPresentation {
         id: mediaPresentation
         player: deck
-    }
-
-    // Spotify announces a new track with length 0 and corrects it without a change signal, so the shell
-    // keeps the 0 and hides its seekbars. Ask the player again and hand the shared state the answer,
-    // which brings back the dash's seekbar too. Gives up after a few tries: live streams have no length.
-    readonly property string lengthKey: deck.activePlayer ? deck.activePlayer.dbusName + "|" + (deck.activePlayer.metadata?.["mpris:trackid"] ?? "") + "|" + MprisController.stableTitle : ""
-    readonly property bool lengthMissing: deck.live && lengthKey !== "" && deck.stableLength <= 0
-    property int lengthTries: 0
-
-    onLengthKeyChanged: lengthTries = 0
-    onLengthMissingChanged: lengthTries = 0
-
-    Timer {
-        interval: 700
-        repeat: true
-        running: root.lengthMissing && root.lengthTries < 6
-        onTriggered: {
-            if (lengthQuery.running)
-                return;
-            root.lengthTries++;
-            lengthQuery.key = root.lengthKey;
-            lengthQuery.command = ["busctl", "--user", "--json=short", "get-property", deck.activePlayer.dbusName, "/org/mpris/MediaPlayer2", "org.mpris.MediaPlayer2.Player", "Metadata"];
-            lengthQuery.running = true;
-        }
-    }
-
-    Process {
-        id: lengthQuery
-        property string key: ""
-
-        stdout: StdioCollector {
-            onStreamFinished: {
-                if (lengthQuery.key !== root.lengthKey || deck.stableLength > 0)
-                    return;
-                try {
-                    const seconds = Number(JSON.parse(text).data["mpris:length"]?.data ?? 0) / 1000000;
-                    if (seconds > 1)
-                        MprisController.activePlayerStableLength = seconds;
-                } catch (e) {}
-            }
-        }
     }
 
     function openDash(): void {
@@ -280,14 +186,7 @@ DesktopPluginComponent {
                 live: deck.live
                 scale: artTap.pressed ? 0.95 : 1
 
-                Behavior on scale {
-                    enabled: !Theme.reduceMotion
-                    NumberAnimation {
-                        duration: Theme.expressiveDurations.expressiveFastSpatial
-                        easing.type: Easing.BezierSpline
-                        easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
-                    }
-                }
+                Glide on scale {}
 
                 MediaArtwork {
                     anchors.fill: parent
@@ -341,14 +240,7 @@ DesktopPluginComponent {
                         width: parent.width
                         height: Math.max(subtitleText.height, lyric.item?.implicitHeight ?? 0)
                         clip: true
-                        Behavior on height {
-                            enabled: !Theme.reduceMotion
-                            NumberAnimation {
-                                duration: Theme.expressiveDurations.expressiveFastSpatial
-                                easing.type: Easing.BezierSpline
-                                easing.bezierCurve: Theme.expressiveCurves.expressiveEffects
-                            }
-                        }
+                        Glide on height { curve: Theme.expressiveCurves.expressiveEffects }
 
                         ScrollingText {
                             id: subtitleText

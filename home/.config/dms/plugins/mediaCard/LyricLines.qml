@@ -1,6 +1,7 @@
 import QtQuick
 import qs.Common
 import qs.Modules.DBar.Widgets as BarWidgets
+import "../../widgets-shared/tools"
 
 // The lyric that is sung now, on two lines if it is too long for one. Each line is the bar's own, given its half of the words.
 // What does not fit on two either is shown in turns.
@@ -87,15 +88,6 @@ Item {
     FontMetrics {
         id: metrics
         font: top.font
-    }
-
-    component Glide: Behavior {
-        enabled: !Theme.reduceMotion
-        NumberAnimation {
-            duration: Theme.expressiveDurations.expressiveFastSpatial
-            easing.type: Easing.BezierSpline
-            easing.bezierCurve: Theme.expressiveCurves.expressiveFastSpatial
-        }
     }
 
     component Line: BarWidgets.MediaLyricLine {

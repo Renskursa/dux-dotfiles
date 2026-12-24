@@ -6,6 +6,7 @@ import Quickshell.Widgets
 import qs.Common
 import qs.Services
 import "../../widgets-shared"
+import "../../widgets-shared/tools/Files.js" as Files
 
 // All themes side by side, over a blurred view of the chosen one.
 PanelWindow {
@@ -66,7 +67,7 @@ PanelWindow {
                 required property var modelData
                 required property int index
                 anchors.fill: parent
-                source: modelData.wallpaper.startsWith("/") ? "file://" + modelData.wallpaper.split("/").map(encodeURIComponent).join("/") : ""
+                source: modelData.wallpaper.startsWith("/") ? Files.url(modelData.wallpaper) : ""
                 sourceSize.width: 320
                 fillMode: Image.PreserveAspectCrop
                 asynchronous: true
@@ -121,7 +122,7 @@ PanelWindow {
                     color: Theme.surfaceContainer
                     Image {
                         anchors.fill: parent
-                        source: card.modelData.picture.startsWith("/") ? "file://" + card.modelData.picture.split("/").map(encodeURIComponent).join("/") : ""
+                        source: card.modelData.picture.startsWith("/") ? Files.url(card.modelData.picture) : ""
                         sourceSize.width: 1600
                         fillMode: Image.PreserveAspectCrop
                         asynchronous: true

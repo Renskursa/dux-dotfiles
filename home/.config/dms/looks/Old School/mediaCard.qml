@@ -4,6 +4,7 @@ import Quickshell.Io
 import qs.Common
 import qs.Services
 import "../../widgets-shared"
+import "../../widgets-shared/tools/Files.js" as Files
 import "Fit.js" as Fit
 
 // The side panel of Old School RuneScape. Three of its tabs are for looking at: the music player, the skills as what this
@@ -321,7 +322,7 @@ Item {
                         width: 32
                         height: 32
                         readonly property string file: item.modelData.icon || item.modelData.poster || item.modelData.hero
-                        source: file ? "file://" + file.split("/").map(encodeURIComponent).join("/") : Qt.resolvedUrl("sprites/inventory.png")
+                        source: file ? Files.url(file) : Qt.resolvedUrl("sprites/inventory.png")
                         sourceSize: Qt.size(32, 32)
                         fillMode: Image.PreserveAspectCrop
                         smooth: false
