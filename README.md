@@ -85,6 +85,9 @@ Right click the desktop to move cards or change their settings. For a clock of y
 <td colspan="3"><img src="home/.local/share/dux-themes/spear-old-school/preview.jpg" alt="Spear: Old School"><br>Spear: Old School</td>
 </tr>
 <tr>
+<td colspan="3"><img src="home/.local/share/dux-themes/miranda/preview.jpg" alt="Miranda"><br>Miranda</td>
+</tr>
+<tr>
 <td width="33%"><img src="gallery/laptop.webp" alt="A laptop, with the bar at the side"><br>A laptop, with the bar at the side</td>
 <td width="33%"><img src="gallery/plain.webp" alt="Without a wallpaper"><br>Without a wallpaper</td>
 <td width="33%"><img src="gallery/lock.webp" alt="The lock screen"><br>The lock screen</td>
@@ -181,7 +184,9 @@ Restart Dux to see a change: `systemctl --user restart dms`.
 GPL-3.0-or-later. The other pictures are public domain or CC0, from Wikimedia Commons. The cursor is made from
 [Bibata](https://github.com/ful1e5/Bibata_Cursor), the app icons are [Tela](https://github.com/vinceliuice/Tela-icon-theme). The window effects `pixelate` and `burn` are adapted from
 [liixini/shaders](https://github.com/liixini/shaders) and [nirimation](https://github.com/Xansidev/nirimation), both
-[MIT](home/.local/share/dux-colors/effects/LICENSE.MIT).
+[MIT](home/.local/share/dux-colors/effects/LICENSE.MIT). The fonts in `looks/Renaissance`,
+[Cinzel](https://github.com/NDISCOVER/Cinzel) and [IM Fell English](https://iginomarini.com/fell/), are under the
+[SIL Open Font License](home/.config/dms/looks/Renaissance/Cinzel-OFL.txt).
 
 Not under that licence, in the theme Spear: Old School:
 

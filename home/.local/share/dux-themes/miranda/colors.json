@@ -1,0 +1,23 @@
+{
+ "name": "Miranda",
+ "dark": {
+  "primary": "#e3bb62",
+  "primaryText": "#2a1a06",
+  "primaryContainer": "#5e4218",
+  "secondary": "#8fabc9",
+  "surface": "#151d29",
+  "surfaceText": "#f1e6cd",
+  "surfaceVariant": "#33445a",
+  "surfaceVariantText": "#cdc3ab",
+  "surfaceTint": "#e3bb62",
+  "background": "#101722",
+  "backgroundText": "#f1e6cd",
+  "outline": "#8a7a5a",
+  "surfaceContainerLowest": "#0c121b",
+  "surfaceContainerLow": "#19232f",
+  "surfaceContainer": "#202c3c",
+  "surfaceContainerHigh": "#293749",
+  "surfaceContainerHighest": "#334357",
+  "error": "#e0705a"
+ }
+}
