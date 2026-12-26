@@ -181,7 +181,10 @@ class Piece:
     def save(self, name, color, alpha=None, shadow=0.0):
         a = self.mask if alpha is None else alpha
         if shadow:
-            fall = soft(np.roll(a, (int(2 * S), int(1.2 * S)), (0, 1)), 2.6) * shadow
+            # Moved without coming in again on the other side, and gone before the picture ends.
+            down, right = int(2 * S), int(1.2 * S)
+            fall = soft(np.pad(a, ((down, 0), (right, 0)))[:-down, :-right], 2.6) * shadow
+            fall *= np.clip(np.minimum(np.minimum(self.x, self.w - self.x), np.minimum(self.y, self.h - self.y)) / 4, 0, 1)
             total = a + fall * (1 - a)
             color = color * (a / np.maximum(total, 1e-4))[..., None] + rgb('#0c0604') * (fall * (1 - a) / np.maximum(total, 1e-4))[..., None]
             a = total
@@ -527,11 +530,9 @@ def triptych():
 
 
 def letter():
-    """The chat, 310 by 430: a folded sheet"""
+    """The chat, 310 by 430"""
     p = Piece(310, 430)
     skin, a = parchment(p, p.box(3, 3, 304, 424, 2), 71)
-    for y in (146, 288):  # it was folded twice
-        skin = skin * (1 - 0.1 * np.exp(-np.abs(p.y - y) / 0.6) + 0.05 * np.exp(-((p.y - y - 4) / 4) ** 2) - 0.05 * np.exp(-((p.y - y + 5) / 6) ** 2))[..., None]
     p.save('letter', np.clip(skin, 0, 1), a, 0.6)
 
 

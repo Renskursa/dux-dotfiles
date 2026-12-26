@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Effects
 import Quickshell
 import qs.Common
 import "../../plugins/discordCard/Markup.js" as Markup
@@ -56,6 +57,10 @@ Item {
             height: 296
             clip: true
             interactive: false
+            // What has gone by fades away at the top, instead of being cut through a line.
+            layer.enabled: contentY > 0
+            layer.smooth: true
+            layer.effect: MultiEffect { autoPaddingEnabled: false; maskEnabled: true; maskSource: fade; maskThresholdMin: 0.5; maskSpreadAtMin: 1 }
             contentHeight: Math.max(height, lines.height)
             readonly property real end: contentHeight - height
             property bool pinned: true
@@ -100,6 +105,16 @@ Item {
                         renderType: Text.QtRendering
                     }
                 }
+            }
+        }
+        Rectangle {
+            id: fade
+            anchors.fill: list
+            visible: false
+            layer.enabled: true
+            gradient: Gradient {
+                GradientStop { position: 0; color: "transparent" }
+                GradientStop { position: 0.12; color: "white" }
             }
         }
         Words {
