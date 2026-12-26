@@ -19,6 +19,12 @@ Item {
         return workspaces.find(w => w.output === screenName && w.is_active) ?? null;
     }
 
+    // Whether there is any window on the workspace that a screen shows.
+    function occupied(screenName: string): bool {
+        const workspace = activeWorkspace(screenName);
+        return workspace !== null && windows.some(w => w.workspace_id === workspace.id);
+    }
+
     // Whether windows leave next to nothing of a screen's desktop in sight.
     function covered(screenName: string, width: real, height: real): bool {
         const workspace = activeWorkspace(screenName);

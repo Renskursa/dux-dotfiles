@@ -34,6 +34,7 @@ Item {
     property bool shown: false // set by the scene plugin, once the layers are there
     readonly property bool covered: Niri.covered(name, full.width, full.height)
     readonly property bool still: Game.playing || covered
+    readonly property bool shared: Niri.occupied(name) // with a window, which leaves some of it in sight
     readonly property bool lit: inLayers && on("light") && !!info.light
 
     // Whether an effect is on for this wallpaper.
@@ -104,7 +105,8 @@ Item {
 
     // === Movement ===
     // One clock for all of it, or each effect would have the screen drawn anew at moments of its own. That is what costs,
-    // much more than what is drawn: 24 times a second is enough for slow things, and even on screens of 120 and 144 Hz.
+    // much more than what is drawn: 16 times a second is enough for slow things, and even on screens of 120 and 144 Hz.
+    // Next to a window it is only seen from the corner of the eye, and 8 times will do.
     readonly property bool alive: inLayers && on("motion") && (!!info.own || subjects.some(s => s.motion))
     readonly property bool dusty: inLayers && on("dust") && !!info.specks && (alive || !info.own)
     property real time: 40
@@ -112,12 +114,12 @@ Item {
     Timer {
         id: clock
         property real last: 0
-        interval: 42
+        interval: root.shared ? 125 : 62
         repeat: true
         running: (root.alive || root.dusty) && !root.still
         onTriggered: {
             const now = Date.now();
-            root.time += Math.min(0.1, (now - last) / 1000);
+            root.time += Math.min(0.2, (now - last) / 1000);
             last = now;
             root.beat = Scene.level;
         }
@@ -166,8 +168,14 @@ Item {
 
     FrameAnimation {
         running: root.leaning && !root.still && Math.abs(root.pointer.x - root.lean.x) + Math.abs(root.pointer.y - root.lean.y) > 0.004
+        property real since: 0
         onTriggered: {
-            const k = 1 - Math.exp(-Math.min(frameTime, 0.05) * 6);
+            // Not at the full 144 Hz of a screen: each time all of the picture is drawn.
+            since += frameTime;
+            if (since < 0.03)
+                return;
+            const k = 1 - Math.exp(-Math.min(since, 0.05) * 6);
+            since = 0;
             root.lean = Qt.point(root.lean.x + (root.pointer.x - root.lean.x) * k, root.lean.y + (root.pointer.y - root.lean.y) * k);
         }
     }
