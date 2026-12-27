@@ -47,6 +47,8 @@ switches for its effects: light, depth, each kind of weather and the parts of it
 ![](gallery/themes.webp)
 
 Right click the desktop to move cards or change their settings. For a clock of your own, set its look to "Custom code".
+Under Plugins, Wallpaper Scene has the frames per second of the moving wallpaper: while the desktop is in view,
+while windows leave only part of it in sight, and while it follows the mouse. Lower numbers use less power.
 
 | | |
 |---|---|
@@ -61,6 +63,7 @@ Right click the desktop to move cards or change their settings. For a clock of y
 | `--drawn NAME` | cards drawn by your own code in `~/.config/dms/looks/NAME` |
 | `--cards` | any of `clock,media,discord,games,ai,servers,gaming` |
 | `dms ipc call scene set weather off` | for every wallpaper; also `light`, `depth`, `behind`, `motion`, `rain`, `snow`, `fog`, `lightning`, `dust`, `clouds` |
+| `dms ipc call scene fps 24` | frames per second of the moving wallpaper; also `window 12` when windows leave part of it in sight, and `mouse 30` when it follows the pointer |
 | `dms ipc call scene preview snow` | try a kind of weather; `all` shows every one, `off` stops |
 | `dux-depth --flat` | keep the cards in front with this wallpaper |
 | `dux-check --print` | see whether a Dux update broke a card |

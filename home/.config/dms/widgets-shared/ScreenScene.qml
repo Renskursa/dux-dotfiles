@@ -105,8 +105,8 @@ Item {
 
     // === Movement ===
     // One clock for all of it, or each effect would have the screen drawn anew at moments of its own. That is what costs,
-    // much more than what is drawn: 16 times a second is enough for slow things, and even on screens of 120 and 144 Hz.
-    // Next to a window it is only seen from the corner of the eye, and 8 times will do.
+    // much more than what is drawn: the rates come from the wallpaper scene's settings.
+    readonly property int rate: root.shared ? Scene.windowFps : Scene.fps
     readonly property bool alive: inLayers && on("motion") && (!!info.own || subjects.some(s => s.motion))
     readonly property bool dusty: inLayers && on("dust") && !!info.specks && (alive || !info.own)
     property real time: 40
@@ -114,14 +114,17 @@ Item {
     Timer {
         id: clock
         property real last: 0
-        interval: root.shared ? 125 : 62
+        interval: 1000 / root.rate
         repeat: true
-        running: (root.alive || root.dusty) && !root.still
+        running: root.rate > 0 && (root.alive || root.dusty || root.beaming) && !root.still
         onTriggered: {
             const now = Date.now();
-            root.time += Math.min(0.2, (now - last) / 1000);
+            const step = Math.min(2 * interval / 1000, (now - last) / 1000);
             last = now;
+            root.time += step;
             root.beat = Scene.level;
+            if (root.beaming)
+                root.turn = (root.turn + step * 2 * Math.PI / 16) % (2 * Math.PI);
         }
     }
 
@@ -148,12 +151,6 @@ Item {
     readonly property bool beaming: inLayers && on("beam") && !!info.beam
     readonly property point beam: beaming ? Qt.point(frame.x + info.beam[0] * frame.width, frame.y + info.beam[1] * frame.height) : lamp
     property real turn: 0.6
-    Timer {
-        interval: 33
-        repeat: true
-        running: root.beaming && !root.still
-        onTriggered: root.turn = (root.turn + 0.033 * 2 * Math.PI / 16) % (2 * Math.PI)
-    }
     readonly property color lampColor: info?.color ?? "#ffffff"
     // Lightning, set by the weather. It lights up the same layers.
     property real flash: 0
@@ -167,12 +164,12 @@ Item {
     readonly property point shift: leaning ? Qt.point(lean.x * 9, lean.y * 4) : Qt.point(0, 0)
 
     FrameAnimation {
-        running: root.leaning && !root.still && Math.abs(root.pointer.x - root.lean.x) + Math.abs(root.pointer.y - root.lean.y) > 0.004
+        running: root.leaning && !root.still && Scene.mouseFps > 0 && Math.abs(root.pointer.x - root.lean.x) + Math.abs(root.pointer.y - root.lean.y) > 0.004
         property real since: 0
         onTriggered: {
             // Not at the full 144 Hz of a screen: each time all of the picture is drawn.
             since += frameTime;
-            if (since < 0.03)
+            if (since < 1 / Scene.mouseFps)
                 return;
             const k = 1 - Math.exp(-Math.min(since, 0.05) * 6);
             since = 0;

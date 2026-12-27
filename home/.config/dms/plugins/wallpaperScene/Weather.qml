@@ -21,12 +21,13 @@ Item {
     // Fog takes on a little of the wallpaper's own light.
     readonly property color haze: Qt.tint("#c9c6cb", Qt.alpha(root.scene?.lampColor ?? "#ffffff", 0.22))
 
-    // Every step has the whole screen drawn anew, so there are no more than it takes: clouds and fog are soft and need fewest.
+    // Every step has the whole screen drawn anew, so use the wallpaper's rate; clouds and fog are soft and need fewest.
     readonly property bool shared: scene?.alive || scene?.dusty || false // then with the clock of the wallpaper's own movement
     readonly property real time: shared ? scene.time : own
     property real own: 40
     Timer {
-        interval: (root.look.dust ?? 0) > 0 ? 42 : 83
+        readonly property int rate: root.scene?.rate ?? Scene.fps
+        interval: 1000 / Math.max(1, (root.look.dust ?? 0) > 0 ? rate : Math.min(rate, 12))
         repeat: true
         running: !root.shared && !(root.scene?.still ?? true) && root.visible && ["dust", "shade", "mist", "front"].some(k => (root.look[k] ?? 0) > 0)
         onTriggered: root.own += interval / 1000

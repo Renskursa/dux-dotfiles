@@ -16,6 +16,12 @@ Item {
     property var usual: ({})     // { effect: whether it is on }
     property var chosen: ({})    // and where that is different: { wallpaper: { effect: whether it is on } }
     property string preview: "off"
+
+    // How often the wallpaper is drawn, from the wallpaper scene's settings.
+    property int fps: 16         // desktop in view
+    property int windowFps: 8    // a window leaves only part of it in sight
+    property int mouseFps: 30    // following the pointer
+
     function on(wallpaper: string, effect: string): bool {
         return chosen[wallpaper]?.[effect] ?? usual[effect] ?? true;
     }

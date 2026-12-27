@@ -11,6 +11,7 @@ import "windows"
 // Draws the wallpaper's layers over the wallpaper itself.
 //   dms ipc call scene set weather off      (or: light, depth, behind, motion, rain, snow, fog, lightning, dust, clouds; on/off)
 //   dms ipc call scene screens all          (or: largest, or names with commas between)
+//   dms ipc call scene fps 24               (or: window 12, mouse 30)
 //   dms ipc call scene preview snow         (or any other kind in skies.js, all, beat, game, off)
 Item {
     id: root
@@ -37,6 +38,9 @@ Item {
     Binding { target: Scene; property: "wanted"; value: root.setting("screen", "largest") }
     Binding { target: Scene; property: "usual"; value: root.effects.reduce((all, e) => Object.assign(all, { [e]: root.setting(e, true) }), {}) }
     Binding { target: Scene; property: "chosen"; value: root.setting("chosen", {}) }
+    Binding { target: Scene; property: "fps"; value: Math.max(1, root.setting("fps", 16)) }
+    Binding { target: Scene; property: "windowFps"; value: Math.min(Scene.fps, Math.max(1, root.setting("windowFps", 8))) }
+    Binding { target: Scene; property: "mouseFps"; value: Math.max(1, root.setting("mouseFps", 30)) }
     Binding { target: Game; property: "pretend"; value: Scene.preview === "game" }
     Component.onDestruction: Scene.wanted = ""
 
@@ -55,6 +59,16 @@ Item {
             root.revision++;
             return "The scene is on: " + (Quickshell.screens.map(s => s.name).filter(Scene.shows).join(", ") || "no screen");
         }
+        function fps(which: string, value: int): string {
+            const keys = { desktop: "fps", window: "windowFps", mouse: "mouseFps" };
+            if (!keys[which] || value < 1 || value > 60)
+                return "scene fps desktop|window|mouse 1..60";
+            if (which === "window")
+                value = Math.min(value, Scene.fps);
+            root.pluginService?.savePluginData?.(root.pluginId, keys[which], value);
+            root.revision++;
+            return which + " " + value + " fps";
+        }
         function preview(what: string): string {
             const all = Object.keys(Skies.looks).concat("all", "beat", "game", "off");
             if (!all.includes(what))
@@ -65,7 +79,8 @@ Item {
         }
         function status(): string {
             return JSON.stringify({ listening: Scene.listening, level: Scene.level, weather: weather.item?.kind ?? "", showing: stage.kind, wind: weather.item?.wind ?? 0, game: Game.current?.name ?? "",
-                screens: Scene.scenes.filter(s => s.active).map(s => ({ name: s.name, layers: s.inLayers, lit: s.lit, still: s.still, moves: s.subjects.map(p => p.moves), lean: [s.lean.x, s.lean.y] })) });
+                fps: Scene.fps, windowFps: Scene.windowFps, mouseFps: Scene.mouseFps,
+                screens: Scene.scenes.filter(s => s.active).map(s => ({ name: s.name, layers: s.inLayers, lit: s.lit, still: s.still, rate: s.rate, moves: s.subjects.map(p => p.moves), lean: [s.lean.x, s.lean.y] })) });
         }
     }
 
