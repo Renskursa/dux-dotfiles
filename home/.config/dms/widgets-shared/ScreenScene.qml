@@ -31,6 +31,7 @@ Item {
 
     readonly property bool active: !lockScreen && Scene.shows(name) // drawn by the scene plugin
     readonly property bool inLayers: active && info !== null
+    readonly property string code: active ? Scene.code(wallpaper) : "" // drawn over it by the scene plugin
     property bool shown: false // set by the scene plugin, once the layers are there
     readonly property bool covered: Niri.covered(name, full.width, full.height)
     readonly property bool still: Game.playing || covered
@@ -43,6 +44,19 @@ Item {
     }
     function file(name: string): string {
         return info ? Files.url([folder, info.at, name].filter(Boolean).join("/")) : "";
+    }
+
+    // Whether the code that a wallpaper brings may run: "yes", "no" or "ask", which the theme picker then does (Question.qml).
+    property string trust: ""
+    onInfoChanged: {
+        trust = "";
+        asked.running = false;
+        asked.running = active && !!info?.own;
+    }
+    Process {
+        id: asked
+        command: [Quickshell.env("HOME") + "/.local/bin/dux-theme", "--code", root.folder]
+        stdout: StdioCollector { onStreamFinished: if (root.info?.own) root.trust = text.trim() }
     }
 
     onFolderChanged: info = null
@@ -116,7 +130,7 @@ Item {
         property real last: 0
         interval: 1000 / root.rate
         repeat: true
-        running: root.rate > 0 && (root.alive || root.dusty || root.beaming) && !root.still
+        running: root.rate > 0 && (root.alive || root.dusty || root.beaming || root.code !== "") && !root.still
         onTriggered: {
             const now = Date.now();
             const step = Math.min(2 * interval / 1000, (now - last) / 1000);

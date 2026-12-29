@@ -13,13 +13,14 @@ One that comes with a "style", and each one you save, also has its own bar, dock
 share what you have set in Dux. In theme.json:  "style": {"fixedRadius": 2, "bar": {"noBackground": true}, "dock": {"autoHide": true}}
 and, for colours that are not from the wallpaper, colors.json next to it, which is a colour theme for Dux.
 """
-import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, time
+import argparse, glob, hashlib, json, os, re, shlex, shutil, subprocess, sys, time
 
 HOME = os.path.expanduser('~')
 THEMES = HOME + '/.local/share/dux-themes'
 SETTINGS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.local/state/dms/session.json'
 CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set, screens: { name: [width, height, model] } it was set for }
 SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here while a theme with its own is on
+TRUSTED = HOME + '/.local/state/dux-trusted.json'  # { folder: { code: its digest, run: whether it may } }
 WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
 # Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
 LOOK = ('displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
@@ -210,6 +211,8 @@ def use(name):
     for key in WIDGETS:
         there = {i['id']: i for i in settings.get(key) or []}
         for i in state['settings'].get(key, []):
+            # Names of code in ~/.config/dms, not a way to somewhere else.
+            i['config'].update({k: '' for k in ('look', 'code') if '/' in str(i['config'].get(k, ''))})
             own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
         for i in there.values():
@@ -266,6 +269,24 @@ def remove(name):
     if name == current():
         mark(name, desktop())  # or its changes would be kept again on leaving
 
+def code(folder):
+    """A digest of the code in the folder of a wallpaper, or nothing if there is none but that of the dotfiles"""
+    ours, digest = os.path.realpath(__file__ + '/../../..') + '/', hashlib.sha256()
+    found = sorted(p for p in glob.glob(glob.escape(folder) + '/**', recursive=True, include_hidden=True)
+                   if re.search(r'(\.(qml|m?js)|/qmldir)$', p, re.I) and os.path.isfile(p) and not (os.path.islink(p) and os.path.realpath(p).startswith(ours)))
+    for path in found:
+        with open(path, 'rb') as f:
+            digest.update(json.dumps([path[len(folder):], hashlib.sha256(f.read()).hexdigest()]).encode())
+    return digest.hexdigest() if found else ''
+
+def trusted(folder):
+    """yes, no, or ask: for code that is new or has changed"""
+    now, known = code(folder), load(TRUSTED).get(folder, {})
+    return 'yes' if not now else 'ask' if known.get('code') != now else 'yes' if known.get('run') else 'no'
+
+def trust(run, *folders):
+    save(TRUSTED, {**load(TRUSTED), **{f: {'code': code(f), 'run': run} for f in folders if code(f)}})
+
 def listed():
     now = current()
     return [{'name': n, 'title': title(n), 'current': n == now, 'shipped': shipped(n), 'wallpaper': wallpaper(n), 'changed': os.path.exists(f'{THEMES}/{n}/state.json'),
@@ -279,11 +300,19 @@ def main():
     # For the picker, which is what sets things in Dux.
     for quiet in ('--use', '--used', '--list', '--fit'):
         a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit') else {}))
+    for folder in ('--code', '--allow', '--refuse'):
+        a.add_argument(folder, metavar='FOLDER', help=argparse.SUPPRESS)
     a = a.parse_args()
+    if not os.path.exists(TRUSTED):  # what was there before anybody asked
+        trust(True, *glob.glob(THEMES + '/*'), *glob.glob(HOME + '/.local/share/dux-depth/*'))
     for name in (a.name, a.remove, a.use, a.used):
         if name and name not in names():
             sys.exit(f"There is no theme {name}, only {', '.join(names())}")
-    if a.save:
+    if a.code:
+        print(trusted(a.code))
+    elif a.allow or a.refuse:
+        trust(bool(a.allow), a.allow or a.refuse)
+    elif a.save:
         keep(a.save)
     elif a.remove:
         remove(a.remove)

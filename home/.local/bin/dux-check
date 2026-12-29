@@ -18,7 +18,10 @@ def load(path):
 def names():
     """{folder: name} of all that came with the dotfiles"""
     shipped = glob.glob(glob.escape(os.path.realpath(__file__ + '/../../../.config/dms/plugins')) + '/*/plugin.json')
-    return {'widgets-shared': 'Shared parts of the cards', **{p['id']: p['name'] for p in map(load, shipped) if p}}
+    found = {'widgets-shared': 'Shared parts of the cards'}
+    for p in filter(None, map(load, shipped)):
+        found.update({p['id']: p['name'], **{part: about['name'] for part, about in p.get('parts', {}).items()}})
+    return found
 
 def run(*command):
     return subprocess.run(command, capture_output=True, text=True, timeout=30).stdout
@@ -37,8 +40,8 @@ def troubles(known):
         # A wallpaper without cutouts, or a missing picture, is no fault.
         if not re.match(r'\s*(ERROR|WARN)', line) or re.search(r'Cannot open|File does not exist|of null$', line):
             continue
-        named = re.findall(r'component error (\w+)', line) + re.findall(r'/\.config/dms/(?:plugins/)?([\w-]+)/', line)
-        widget = next((n for n in named if n in known), None)
+        named = re.findall(r'component error (\w+)', line) + re.findall(r'/\.config/dms/(?:plugins/)?([\w-]+)/(?:([\w-]+)/)?', line)
+        widget = next((n for name in named for n in reversed((name,) if isinstance(name, str) else name) if n in known), None)
         if widget:
             found.setdefault(widget, line.strip()[:300])
     return found

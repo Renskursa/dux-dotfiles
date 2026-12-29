@@ -21,7 +21,7 @@ core=(dux-shell niri matugen cava ghostty inotify-tools wl-clipboard python-nump
 
 # === What there is to choose ===
 # key | suggested | name | about it | packages, as command=package where those differ
-# A key is a plugin of Dux in home/.config/dms/plugins, a folder in extras/, or has the functions has_KEY, add_KEY and del_KEY.
+# A key is a plugin of Dux in home/.config/dms/plugins or a part of one, a folder in extras/, or has the functions has_KEY, add_KEY and del_KEY.
 # needs_KEY says what is missing to have it at all, picked_KEY whether it was chosen, also if it does not work any more.
 features=(
     'Cards'
@@ -43,6 +43,7 @@ features=(
     'calmWorkspaces|on|Calm workspaces|They glide past without a bounce, and the living wallpaper stays where it is'
     'workspaceSlide|off|Workspace transitions|Fire, frost, a great wave: each theme draws its own between two workspaces. Builds its own niri, without which nothing is drawn: takes minutes, and again after each niri update|git cargo=rust clang'
     'filesGlass|on|Files on glass|GNOME Files shows your blurred wallpaper behind it, in the colours of the theme. Leave it out if you use another file manager|nautilus'
+    'terminalColors|off|cava and btop colours|They take the colours of the theme. Choose the theme dux in each, once'
     'Extras'
     'chromium|off|Browser colours|Chromium, Chrome, Brave and Edge follow the wallpaper. Switches on the setting of Dux for that'
     'spotify|off|Spotify colours|Spotify follows the wallpaper, from its next start. Restarts it; choose this again after a Spotify update'
@@ -146,7 +147,9 @@ watcher=$HOME/.config/systemd/user/graphical-session.target.wants/dux-colors.ser
 carried=
 
 is() { declare -F "$1" > /dev/null; }
-plugin() { [ -d "$repo/home/.config/dms/plugins/$1" ]; }
+folder_of() { (cd "$repo/home/.config/dms/plugins" && find . -mindepth 1 -maxdepth 2 -type d -name "$1" -printf '%P\n'); }
+plugin() { [ -n "$(folder_of "$1")" ]; }
+wholes=(themesAndWallpaper coloursAndIcons windowsAndWorkspaces) # the plugins with parts
 picked() { [[ $plugins = *" $1 "* ]] || { is "picked_$1" && "picked_$1"; }; }
 listed() { grep -qxs "$1" "$parts"; }
 installed() { [ "$(readlink ~/.local/bin/dux-layout)" = "$repo/home/.local/bin/dux-layout" ]; }
@@ -158,7 +161,11 @@ look_around() { # and --yes if nobody is asked
     if [ -e "$pending" ]; then
         plugins=" $(sed 's/.*--plugins //; s/,/ /g' "$pending") "
     elif settled || [ -s "$parts" ]; then
-        plugins=" $(python3 -c 'import json, sys; print(*(k for k, v in json.load(open(sys.argv[1])).items() if v.get("enabled")))' ~/.config/dms/plugin_settings.json || true) "
+        plugins=" $(python3 -c '
+import glob, json, sys
+on = json.load(open(sys.argv[1]))
+of = {part: p["id"] for p in map(json.load, map(open, glob.glob(sys.argv[2] + "/*/plugin.json"))) for part in p.get("parts", {})}
+print(*(k for k, v in on.items() if v.get("enabled") and on.get(of.get(k), v).get("enabled", True)))' ~/.config/dms/plugin_settings.json "$repo/home/.config/dms/plugins" || true) "
     fi
     if [ -L "$watcher" ]; then
         carried=1
@@ -395,12 +402,12 @@ carry_over() {
     [ -z "${want[chromium]}" ] || [ -z "$(old_policies)" ] || step "${name[chromium]}" change add chromium
     # Where the password could not be asked for, it is still there.
     [ -z "$(old_policies)" ] || echo "  Still in /etc, and writable by you. Remove with: sudo rm $(old_policies | tr '\n' ' ')"
-    [ -z "${want[spotify]}" ] || plugins_on spotifyColors
+    [ -z "${want[spotify]}" ] || plugin_on spotifyColors
 }
 
 # Which plugins are on, and where the cards go if there are new ones. Needs niri's screens, so it may have to wait for a login.
 arrange() {
-    local key on=(addons duxColors) how=keep look=
+    local key on=(addons duxColors "${wholes[@]}") how=keep look=
     # Only when it is new: once it is there you may have changed it.
     [ -z "${want[look]}" ] || { [ -n "${has[look]}" ] && ! grep -qs -e --look "$pending"; } || look=' --look'
     settled && [ ! -e "$pending" ] && [ -z "$look" ] || how=scene
@@ -430,7 +437,8 @@ setup() {
     installed || must "Remembering your own settings" remember
     must "Files of Dux" dux_defaults
     must "Files and services" link
-    plugins_on addons duxColors
+    ! settled || unite
+    plugins_on addons "${wholes[@]}"
     carry_over
     for key in "${keys[@]}"; do
         [ "${want[$key]}" != "${has[$key]}" ] || continue
@@ -453,10 +461,25 @@ setup() {
     printf "  $subtle%-10s$plain %s\n" Super+F10 "themes" Super+F1 "shortcuts" "Yours" "~/.config/niri/local.kdl, which updates never touch" "Change" "run this again"
 }
 
+# Of these plugins, those with parts and the parts themselves are on again. Dux stands still for it, as one that runs does
+# not find files that are new in a folder it knows.
+combine() {
+    local id on=
+    for id in "$@"; do [[ $(folder_of "$id") != */* && " ${wholes[*]} " != *" $id "* ]] || on+=,$id; done
+    [ -z "$on" ] || "$layout" keep --on "${on#,}"
+}
+# Their parts were plugins by themselves once. Whether those are on stays as it is.
+unite() {
+    local id new=()
+    for id in "${wholes[@]}"; do grep -qs "\"$id\"" ~/.config/dms/plugin_settings.json || new+=("$id"); done
+    [ ${#new[@]} = 0 ] || step "Plugins that are one now" combine "${new[@]}"
+}
+
 update() {
     if ! installed && [ -s "$parts" ]; then
         single=1; look_around ""
         must "Files" set_out
+        step "Plugins that are one now" combine $plugins
         step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
         return
     fi
@@ -464,11 +487,13 @@ update() {
     look_around ""
     local calm=
     # It was part of the transitions once.
-    ! picked workspaceSlide || grep -qs calmWorkspaces ~/.config/dms/plugin_settings.json || calm=calmWorkspaces
+    ! picked workspaceSlide || grep -qs calmWorkspaces ~/.config/dms/plugin_settings.json || calm=1
     # Without a terminal there is nowhere to ask; what needs the password then says what is left to do.
     [ -z "$carried" ] || [ -z "$(old_policies)" ] || [ ! -t 0 ] || password "removing the old browser policy"
     must "Files and services" link
-    plugins_on addons duxColors $calm
+    unite
+    plugins_on addons
+    [ -z "$calm" ] || plugin_on calmWorkspaces
     carry_over
     [ -z "${want[appIcons]}" ] || step "${name[appIcons]}" add_appIcons
     step "Restarting" systemctl --user try-restart dms dux-cursor dux-depth
@@ -481,15 +506,17 @@ update() {
 
 # The folders and files in home/ that a choice needs
 files_of() {
-    local shared=.config/dms/widgets-shared at=.config/dms/plugins/$1
-    [ "$1" != spotify ] || at=.config/dms/plugins/spotifyColors
-    if [ -d "$repo/home/$at" ]; then
-        echo "$at"
-        ! grep -rqs widgets-shared "$repo/home/$at" || echo $shared
-        ! grep -qs '"addon"' "$repo/home/$at/plugin.json" || echo .config/dms/plugins/addons
+    local shared=.config/dms/widgets-shared own=.config/dms/plugins at
+    at=$(folder_of "${1/%spotify/spotifyColors}")
+    if [ -n "$at" ]; then
+        echo "$own/$at"
+        ! grep -rqs widgets-shared "$repo/home/$own/$at" || echo $shared
+        # A part comes with the plugin around it, without the other parts.
+        [[ $at != */* ]] || printf '%s\n' "$own/${at%/*}/"{plugin.json,Parts.qml,Settings.qml}
+        [[ $at != */* ]] && ! grep -qs '"addon"' "$repo/home/$own/$at/plugin.json" || echo $own/addons
     fi
     case $1 in
-        wallpaperScene) echo .local/share/dux-themes ;;
+        wallpaperScene) printf '%s\n' .local/share/dux-themes .local/bin/dux-theme ;;
         depth) printf '%s\n' .local/bin/dux-{depth,in-niri} .local/share/dux-depth .config/systemd/user/dux-depth.service $shared ;;
         appIcons) echo .local/share/icons/Dux-Apps ;;
         cursor) printf '%s\n' .local/bin/dux-{cursor,in-niri} .config/systemd/user/dux-cursor.service ;;
@@ -530,6 +557,7 @@ set_out() {
     # A plugin has to be off before it goes.
     while read -r folder; do
         ! grep -q "^.config/dms/plugins/$folder/" <<< "$list" || continue
+        [[ $(folder_of "$folder") != */* ]] || continue # it moved into another one
         plugin_off "$folder"
         gone=1
     done < <(links -printf '%P\n' | sed -n 's|^dms/plugins/\([^/]*\)/.*|\1|p' | sort -u)
@@ -576,13 +604,19 @@ join() { leave_niri; leave_gtk; rm -f "$parts"; }
 # For after the last one is gone. What the cards were set to goes too.
 forget() {
     local p all=
-    for p in "$repo"/home/.config/dms/plugins/*/; do all+=,$(basename "$p"); done
+    for p in "$repo"/home/.config/dms/plugins/{,*/}*/; do all+=,$(basename "$p"); done
     "$layout" keep --forget "${all#,}"
     rmdir "$saved" 2> /dev/null || true
 }
 
 plugin_on() {
-    local id=$1
+    local id=$1 at
+    at=$(folder_of "$id")
+    if [[ $at = */* ]]; then
+        plugins_on "${at%/*}"
+        case $(dms ipc call "${at%/*}" enable "$id" 2> /dev/null || true) in *SUCCESS*) ;; *) "$layout" keep --on "$id" ;; esac
+        return
+    fi
     # A card that was never there needs a place, which only works while Dux stands still for a moment.
     if { [[ $id != *Card ]] || grep -qs "dw_${id,,}_1" ~/.config/dms/settings.json; } && dms ipc call plugin-scan scan > /dev/null 2>&1; then
         for _ in {1..20}; do # a new folder is found a moment after the scan
@@ -597,10 +631,15 @@ plugin_on() {
     fi
     "$layout" keep --on "$id"
 }
-plugin_off() { case $(dms ipc call plugins disable "$1" 2> /dev/null || true) in *SUCCESS*) ;; *) "$layout" keep --off "$1" ;; esac; }
+plugin_off() {
+    local at whole=plugins
+    at=$(folder_of "$1")
+    [[ $at != */* ]] || whole=${at%/*}
+    case $(dms ipc call "$whole" disable "$1" 2> /dev/null || true) in *SUCCESS*) ;; *) "$layout" keep --off "$1" ;; esac
+}
 
 put_in() {
-    if [ -n "$single" ] && grep -qs '"addon"' "$repo/home/.config/dms/plugins/$1/plugin.json" || [ "$1" = spotify ]; then plugin_on addons; fi
+    if [ -n "$single" ] && files_of "$1" | grep -q plugins/addons$ || [ "$1" = spotify ]; then plugin_on addons; fi
     ! plugin "$1" || plugin_on "$1"
     ! changes add "$1" || change add "$1"
 }

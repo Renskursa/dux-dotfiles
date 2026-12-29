@@ -8,7 +8,8 @@ Loader {
     required property var scene
     required property string part
     readonly property bool ready: item?.ready ?? false
-    active: (scene?.alive ?? false) && !!scene.info.own
+    // Not from elsewhere either, as only what lies with the picture was asked about.
+    active: (scene?.alive ?? false) && scene.trust === "yes" && /^[^\/]+\.qml$/.test(scene.info.own) && !/\.\./.test(scene.info.at ?? "")
     source: active ? scene.file(scene.info.own) : ""
     onLoaded: {
         item.part = part;

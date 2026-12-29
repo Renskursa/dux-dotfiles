@@ -1,0 +1,27 @@
+{
+    "id": "themesAndWallpaper",
+    "name": "Themes and wallpaper",
+    "description": "Whole looks to switch between, and a wallpaper with light, depth and weather",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./Parts.qml",
+    "settings": "./Settings.qml",
+    "icon": "style",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process", "settings_read", "settings_write"],
+    "parts": {
+        "themeSwitcher": {
+            "name": "Themes",
+            "description": "Switches between whole looks: wallpaper, light or dark, clock and cards",
+            "component": "ThemeDaemon.qml"
+        },
+        "wallpaperScene": {
+            "name": "Living wallpaper",
+            "description": "The wallpaper in layers: light that follows the music, depth that follows the mouse, and the weather outside",
+            "component": "SceneDaemon.qml",
+            "settings": "SceneSettings.qml"
+        }
+    }
+}

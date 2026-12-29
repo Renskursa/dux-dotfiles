@@ -9,13 +9,6 @@ PluginSettings {
 
     GlassSettings {}
 
-    ToggleSetting {
-        settingKey: "behind"
-        label: "Behind whoever is in the wallpaper"
-        description: "They cover the edge of the card where they overlap. Needs dux-depth for the wallpaper"
-        defaultValue: false
-    }
-
     SelectionSetting {
         settingKey: "maxLines"
         label: "Lines per message"

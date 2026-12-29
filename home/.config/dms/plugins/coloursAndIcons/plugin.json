@@ -1,0 +1,40 @@
+{
+    "id": "coloursAndIcons",
+    "name": "Colours and icons",
+    "description": "The theme's colours in other programs, and icons that match",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./Parts.qml",
+    "settings": "./Settings.qml",
+    "icon": "palette",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process", "settings_read", "settings_write"],
+    "parts": {
+        "duxColors": {
+            "name": "Discord, terminal and your own programs",
+            "description": "Discord stays dark in a light theme, the terminal stays readable over a bright wallpaper, and your programs in ~/.config/dux-colors run after each change",
+            "component": "Colours.qml",
+            "removeWhenOff": true
+        },
+        "terminalColors": {
+            "name": "cava and btop",
+            "description": "cava and btop take the theme's colours. Choose the theme dux in each, once"
+        },
+        "filesGlass": {
+            "name": "Files on glass",
+            "description": "GNOME Files shows your blurred wallpaper behind it, in the theme's colours. Open Files again after a change. For niri",
+            "removeWhenOff": true
+        },
+        "spotifyColors": {
+            "name": "Spotify",
+            "description": "For a Spotify that extras/spotify/install.sh has patched: it takes the theme's colours at its next start"
+        },
+        "appIcons": {
+            "name": "App icons",
+            "description": "The icon set Dux-Apps, only inside Dux",
+            "component": "AppIconsDaemon.qml"
+        }
+    }
+}

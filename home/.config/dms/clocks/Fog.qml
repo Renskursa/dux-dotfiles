@@ -47,7 +47,7 @@ Item {
                 y: root.height * 0.3
                 width: root.width
                 height: root.height * 0.6
-                source: "../plugins/wallpaperScene/mist.png"
+                source: "../plugins/themesAndWallpaper/wallpaperScene/mist.png"
                 opacity: 0.8
             }
         }

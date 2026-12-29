@@ -5,6 +5,10 @@ singleton BarItems BarItems.qml
 Behind Behind.qml
 GlassCard GlassCard.qml
 GlassSettings GlassSettings.qml
+EffectSettings EffectSettings.qml
+Code Code.qml
+CodeEditor CodeEditor.qml
+CodeSetting CodeSetting.qml
 Look Look.qml
 CardBase CardBase.qml
 CardTitle CardTitle.qml

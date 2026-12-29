@@ -13,9 +13,16 @@ Item {
     property string pluginId: "addons"
     property var pluginService: null
 
+    // Every plugin that is on and its parts (PartsDaemon.qml), as name=folder
+    readonly property string on: {
+        const enabled = id => SettingsData.getPluginSetting(id, "enabled", false);
+        return [].concat(...Object.values(PluginService.availablePlugins).filter(p => enabled(p.id))
+            .map(p => [`${p.id}=${p.pluginDirectory}`, ...Object.keys(p.parts ?? {}).filter(enabled).map(part => `${part}=${p.pluginDirectory}/${part}`)])).sort().join("\n");
+    }
+    onOnChanged: later.restart()
+
     function command(withPlugins: bool): var {
-        const on = withPlugins ? Object.keys(PluginService.availablePlugins).sort().filter(id => SettingsData.getPluginSetting(id, "enabled", false)) : [];
-        return ["python3", "-I", Paths.strip(Qt.resolvedUrl("apply.py")), CompositorService.compositor, ...on.map(id => id + "=" + PluginService.getPluginPath(id))];
+        return ["python3", "-I", Paths.strip(Qt.resolvedUrl("apply.py")), CompositorService.compositor, ...(withPlugins && on ? on.split("\n") : [])];
     }
 
     function apply(): void {

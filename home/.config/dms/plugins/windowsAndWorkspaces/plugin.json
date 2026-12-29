@@ -1,0 +1,37 @@
+{
+    "id": "windowsAndWorkspaces",
+    "name": "Windows and workspaces",
+    "description": "How windows open, close and fade, and how workspaces change. For niri",
+    "version": "1.0.0",
+    "author": "Renskursa",
+    "type": "daemon",
+    "capabilities": ["desktop"],
+    "component": "./Parts.qml",
+    "settings": "./Settings.qml",
+    "icon": "select_window",
+    "requires_dms": ">=2.2.0",
+    "permissions": ["process", "settings_read", "settings_write"],
+    "parts": {
+        "windowEffects": {
+            "name": "Window effects",
+            "description": "Each theme has its own way for windows to open and close, in its accent. Choose another with dux-effect. For niri",
+            "component": "Addon.qml",
+            "removeWhenOff": true
+        },
+        "videoFocus": {
+            "name": "Videos and games stay bright",
+            "description": "Does not let games fade, nor Spotify while it plays a video",
+            "component": "VideoFocusDaemon.qml"
+        },
+        "calmWorkspaces": {
+            "name": "Calm workspaces",
+            "description": "Workspaces glide past without a bounce, over a wallpaper that stays where it is. For niri"
+        },
+        "workspaceSlide": {
+            "name": "Workspace transitions",
+            "description": "Each theme has its own way to go from one workspace to the next: fire, frost, a great wave and more. For niri, with the patch that install.sh offers",
+            "component": "Addon.qml",
+            "settings": "Settings.qml"
+        }
+    }
+}

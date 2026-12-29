@@ -13,8 +13,9 @@ Item {
 
     // Set by the scene plugin: "largest", "all", or names of screens with commas between. Empty is none.
     property string wanted: ""
-    property var usual: ({})     // { effect: whether it is on }
-    property var chosen: ({})    // and where that is different: { wallpaper: { effect: whether it is on } }
+    // Chosen in Customize: { effect: whether it is on }, and where that is different for one wallpaper, in its "chosen": { wallpaper: the same }
+    readonly property var usual: SettingsData.pluginSettings.wallpaperScene ?? {}
+    readonly property var chosen: usual.chosen ?? {}
     property string preview: "off"
 
     // How often the wallpaper is drawn, from the wallpaper scene's settings.
@@ -22,8 +23,14 @@ Item {
     property int windowFps: 8    // a window leaves only part of it in sight
     property int mouseFps: 30    // following the pointer
 
+    // Without a wallpaper: what counts for all of them
     function on(wallpaper: string, effect: string): bool {
         return chosen[wallpaper]?.[effect] ?? usual[effect] ?? true;
+    }
+
+    // The code of your own that is drawn over a wallpaper: a name in ~/.config/dms/wallpapers
+    function code(wallpaper: string): string {
+        return usual.code?.[wallpaper] ?? usual.code?.["*"] ?? "";
     }
 
     readonly property var scenes: {

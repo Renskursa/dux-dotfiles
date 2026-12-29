@@ -1,7 +1,7 @@
 #!/bin/bash
 # Spotify takes the wallpaper's colours, each time it starts. Uses spicetify, downloaded if you do not have it, and lets
 # you write to Spotify's folder, which needs your password. Closes Spotify for a moment. The colours come from Dux,
-# through the plugin "Spotify colours".
+# through its plugin "Colours and icons".
 # A Spotify update undoes this; run it again.
 #   install.sh undo   puts Spotify back
 set -euo pipefail
@@ -22,7 +22,7 @@ trap '[ -z "$reopen" ] || systemd-run --user --quiet --collect "$reopen"' EXIT
 
 if [ "${1:-}" = undo ]; then
     cli=$(command -v spicetify || echo "$own/spicetify")
-    case $(dms ipc call plugins disable spotifyColors 2> /dev/null || true) in
+    case $(dms ipc call coloursAndIcons disable spotifyColors 2> /dev/null || true) in
         *SUCCESS*) ;;
         *) # Dux is not running; left on, it would make the theme again
             python3 - <<'PY_OFF'
@@ -73,7 +73,8 @@ mkdir -p "$theme"
 [ -e "$theme/user.css" ] || : > "$theme/user.css"
 dms ipc call plugin-scan scan > /dev/null 2>&1 || true
 for _ in $(seq 20); do # a new folder is found a moment after the scan
-    case $(dms ipc call plugins enable spotifyColors 2> /dev/null || true) in *SUCCESS*) break ;; esac
+    dms ipc call plugins enable coloursAndIcons > /dev/null 2>&1 || true
+    case $(dms ipc call coloursAndIcons enable spotifyColors 2> /dev/null || true) in *SUCCESS*) break ;; esac
     sleep 0.25
 done
 for _ in $(seq 150); do [ -s "$theme/color.ini" ] && break; sleep 0.2; done

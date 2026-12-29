@@ -9,13 +9,6 @@ PluginSettings {
 
     GlassSettings { background: "art"; darkness: 15 }
 
-    ToggleSetting {
-        settingKey: "behind"
-        label: "Behind whoever is in the wallpaper"
-        description: "They cover the edge of the card where they overlap. Needs dux-depth for the wallpaper"
-        defaultValue: false
-    }
-
     SelectionSetting {
         settingKey: "artStyle"
         label: "Artwork shape"

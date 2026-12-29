@@ -42,13 +42,25 @@ go when the last one that needs them does. Cards go where there is room; right c
 ## Use
 
 Super+F10 opens the themes. Choose with the arrow keys or the mouse, Enter switches, S saves your own desktop as one. C opens
-switches for its effects: light, depth, each kind of weather and the parts of its clock. Changes stay with the theme you make them in.
+Customize, for how things look: light, depth, each kind of weather, how workspaces change and the parts of the clock. What you change
+there is for this theme or for all themes, as you choose at the top.
+
+At the bottom of Customize you can write code of your own (QML), for what flies over the wallpaper, for the clock and for each card. It starts with an
+example that works, shows on the desktop when you save it, and says on which line a mistake is.
+
+A theme from somebody else can bring code as well. Before that runs you are asked; without it the wallpaper is a still picture.
 
 ![](gallery/themes.webp)
 
-Right click the desktop to move cards or change their settings. For a clock of your own, set its look to "Custom code".
-Under Plugins, Wallpaper Scene has the frames per second of the moving wallpaper: while the desktop is in view,
-while windows leave only part of it in sight, and while it follows the mouse. Lower numbers use less power.
+Right click the desktop to move cards or change their settings, such as whether one stands behind whoever is in the wallpaper.
+
+In Dux's settings under Plugins you choose what is on. Besides the cards there are three:
+
+| | |
+|---|---|
+| Themes and wallpaper | the themes, and the living wallpaper: on which screens, and how many frames per second; lower numbers use less power |
+| Colours and icons | the theme's colours in Discord, the terminal, cava, btop, Files and Spotify, and matching app icons |
+| Windows and workspaces | window effects, videos that stay bright, calm workspaces and workspace transitions |
 
 | | |
 |---|---|
@@ -62,7 +74,7 @@ while windows leave only part of it in sight, and while it follows the mouse. Lo
 | `--media` | `tall`, `wide`, `strip` |
 | `--drawn NAME` | cards drawn by your own code in `~/.config/dms/looks/NAME` |
 | `--cards` | any of `clock,media,discord,games,ai,servers,gaming` |
-| `dms ipc call scene set weather off` | for every wallpaper; also `light`, `depth`, `behind`, `motion`, `rain`, `snow`, `fog`, `lightning`, `dust`, `clouds` |
+| `dms ipc call scene set weather off` | for every wallpaper; also `light`, `depth`, `motion`, `rain`, `snow`, `fog`, `lightning`, `dust`, `clouds` |
 | `dms ipc call scene fps 24` | frames per second of the moving wallpaper; also `window 12` when windows leave part of it in sight, and `mouse 30` when it follows the pointer |
 | `dms ipc call scene preview snow` | try a kind of weather; `all` shows every one, `off` stops |
 | `dux-depth --flat` | keep the cards in front with this wallpaper |
@@ -151,27 +163,29 @@ go when you switch the add-on off.
 
 The niri config here already has the one line this needs. With Hyprland or Mango, a notification tells you which line to add.
 
-The dotfiles use this themselves. The window effects, calm workspaces, Files on glass, the colours for the terminal and Spotify are such plugins.
+One plugin can have several parts that are switched on and off by themselves, as "Windows and workspaces" has: see its `plugin.json`. Each part
+is a folder in it, with the files above.
 
 With calm workspaces (for niri) they glide past without a bounce, and the living wallpaper stays where it is, with its clock. That works with any niri.
 
-Workspace transitions are a plugin by themselves, with or without that. Each theme then has its own way to go from one workspace to the next: a line of fire for the fox, ice for
-the arctic fox, the Great Wave for the wave. Its settings choose another one, its speed and strength, and switch off the drawing or the
-movement; Customize (Super+F10, C) switches the drawing off for one theme. Drawing takes a patched niri, because only niri itself knows
+Workspace transitions work with or without that. Each theme then has its own way to go from one workspace to the next: a line of fire for the fox, ice for
+the arctic fox, the Great Wave for the wave. Customize (Super+F10, C) chooses another one, its speed and strength, and switches off the drawing or the
+movement. Drawing takes a patched niri, because only niri itself knows
 where the workspaces are at the moment they are shown: choose Workspace transitions in the installer. Without it they only move.
 It also goes along with your fingers on a touchpad if you are in the group `input` and have libinput's tools (Arch: `libinput-tools`);
-it reads the touchpad only. They are in `plugins/workspaceSlide/transition`: a line in
+it reads the touchpad only. They are in `plugins/windowsAndWorkspaces/workspaceSlide/transition`: a line in
 `styles.js` and a file in `shaders` each, compiled with `shaders/build`. A theme names another with `"transition": "frost"` in its `theme.json`.
 
-So is the keyboard light, for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other
+The keyboard light is an add-on for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other
 program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` takes it back.
 
 ## Change it
 
 | | |
 |---|---|
-| `home/.config/dms/plugins/` | one folder per card or add-on |
-| `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in the clock's settings; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
+| `home/.config/dms/plugins/` | one folder per card or other plugin |
+| `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in Customize; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
+| `~/.config/dms/wallpapers/` | what you wrote in Customize to go over the wallpaper |
 | `~/.config/dms/looks/NAME/` | cards drawn by your own code: `mediaCard.qml`, `discordCard.qml` and so on, each an `Item` with `required property var card`; `loginCard.qml` draws the lock screen, where a line such as `// covers: clock media power` says what it replaces |
 | `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |
 | `home/.local/share/dux-themes/` | one folder per theme; `theme.json` says how it is laid out and can give it its own bar, dock, corners and colours: `dux-theme --help` |

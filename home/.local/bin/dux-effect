@@ -11,7 +11,7 @@
 A theme names its own in theme.json: "effect": "frost". What you choose while it is on stays with it. Desktops whose theme
 names none, such as the ones you save, use the last one you chose without a theme, or with --all.
 
-On and off is Dux's plugin "Window effects", also in Dux's settings under Plugins.
+On and off is also in Dux's settings, under Plugins, Windows and workspaces.
 
 Each effect is a file in ~/.local/share/dux-colors/effects, and one you put there shows up in the list. It holds niri's
 custom shader functions open_color and close_color, after three lines that say what it is and how long each takes:
@@ -33,7 +33,7 @@ STATE = HOME + '/.local/state/dux-effect'        # the one for desktops whose th
 PICKED = HOME + '/.local/state/dux-effect.json'  # what you chose: { "all": name, "themes": { theme: name } }
 RENDERED = CONFIG + '/niri/window-effects.kdl'
 TEMPLATE = CONFIG + '/niri/window-effect.tpl'  # what Dux fills in, see the plugin's matugen.toml
-PLUGIN = 'windowEffects'
+PLUGIN, WHOLE = 'windowEffects', 'windowsAndWorkspaces'  # which it is a part of
 ACCENT = ', '.join('{{colors.primary.default.%s}}.0 / 255.0' % part for part in ('red', 'green', 'blue'))
 
 effects = sorted(name[:-5] for name in os.listdir(FOLDER) if name.endswith('.glsl'))
@@ -82,7 +82,8 @@ def about(of):
 
 
 def enabled():
-    return bool(load(CONFIG + '/dms/plugin_settings.json').get(PLUGIN, {}).get('enabled'))
+    plugins = load(CONFIG + '/dms/plugin_settings.json')
+    return all(plugins.get(id, {}).get('enabled') for id in (PLUGIN, WHOLE))
 
 
 def chosen(of=None):
@@ -138,10 +139,10 @@ def refresh():
 def switch(how):
     dms('plugin-scan', 'scan')
     for _ in range(20):  # a new folder is found a moment after the scan
-        if 'SUCCESS' in dms('plugins', how, PLUGIN):
-            return dms('addons', 'apply')
+        if (how == 'disable' or 'SUCCESS' in dms('plugins', 'enable', WHOLE)) and 'SUCCESS' in dms(WHOLE, how, PLUGIN):
+            return
         time.sleep(0.25)
-    sys.exit(f'Dux does not answer. {how.capitalize()} "Window effects" in its settings, under Plugins.')
+    sys.exit(f'Dux does not answer. {how.capitalize()} "Window effects" in its settings, under Plugins, Windows and workspaces.')
 
 
 def show():

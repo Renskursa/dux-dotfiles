@@ -2,7 +2,7 @@ import QtQuick
 import qs.Common
 import qs.Modules.Plugins
 
-// The settings of a card's glass, the same for every card.
+// The settings that every card has.
 Column {
     id: root
 
@@ -14,7 +14,7 @@ Column {
 
     // Dux only asks its direct children to read their values.
     function loadValue(): void {
-        for (const setting of [kind, dark, clear, own])
+        for (const setting of [kind, dark, clear, own, behind])
             setting.loadValue();
     }
 
@@ -30,13 +30,7 @@ Column {
         ]
         defaultValue: root.background
     }
-    StringSetting {
-        id: own
-        settingKey: "look"
-        label: "Look of your own"
-        description: "A folder in ~/.config/dms/looks with code for this card"
-        defaultValue: ""
-    }
+    CodeSetting { id: own }
     SliderSetting {
         id: clear
         visible: kind.value !== "none"
@@ -54,5 +48,12 @@ Column {
         description: "Before a bright part of the wallpaper it gets darker by itself, so that text stays readable"
         defaultValue: root.darkness
         unit: "%"
+    }
+    ToggleSetting {
+        id: behind
+        settingKey: "behind"
+        label: "Behind whoever is in the wallpaper"
+        description: "They cover the edge of the card where they overlap. Needs dux-depth for the wallpaper"
+        defaultValue: false
     }
 }

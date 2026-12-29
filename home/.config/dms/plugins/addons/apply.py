@@ -48,6 +48,11 @@ def write(path, text):
     return True
 
 
+def about(folder):
+    """What a plugin says of itself, or the plugin that it is a part of says"""
+    return load(folder + '/plugin.json') or load(os.path.dirname(folder) + '/plugin.json').get('parts', {}).get(os.path.basename(folder), {})
+
+
 def valid(main):
     """Whether niri takes its config. Also true when that cannot be asked."""
     if not shutil.which('niri') or not os.path.exists(main):
@@ -158,7 +163,7 @@ def colours(plugins):
             say(f'{plugin}: its matugen.toml is left out: {e}')
             continue
         # The digest makes a changed template count as a change.
-        note = OFF_TOO if load(f'{path}/plugin.json').get('removeWhenOff') else ''
+        note = OFF_TOO if about(path).get('removeWhenOff') else ''
         wanted[f'addon-{plugin}.toml'] = f'# Written by the Add-ons plugin of Dux. Templates: {digest.hexdigest()[:12]}{note}\n{text}'
     changed = False
     for name in os.listdir(TEMPLATES) if os.path.isdir(TEMPLATES) else []:
@@ -176,8 +181,9 @@ def clear(name):
     old = read(f'{TEMPLATES}/{name}') or ''
     plugin = name.removeprefix('addon-').removesuffix('.toml')
     # One that is only broken keeps what it had. So does everything while Dux's list cannot be read.
-    off = load(CONFIG + '/dms/plugin_settings.json')
-    if old.split('\n', 1)[0].endswith(OFF_TOO) and off and not off.get(plugin, {}).get('enabled'):
+    on = load(CONFIG + '/dms/plugin_settings.json')
+    whole = next((id for id in on if plugin in load(f'{CONFIG}/dms/plugins/{id}/plugin.json').get('parts', {})), plugin)
+    if old.split('\n', 1)[0].endswith(OFF_TOO) and on and not (on.get(plugin, {}).get('enabled') and on.get(whole, {'enabled': True}).get('enabled')):
         for template in tomllib.loads(old).get('templates', {}).values():
             try:
                 os.remove(os.path.expanduser(template['output_path']))

@@ -25,7 +25,7 @@ PluginSettings {
 
     CodeSetting {
         visible: face.value === "custom"
-        settings: root
+        settingKey: "code"
     }
 
     GlassSettings {}
@@ -41,12 +41,5 @@ PluginSettings {
         label: "Weather"
         description: "Shows the temperature after the date. The bar's weather hides while this clock can be seen."
         defaultValue: true
-    }
-
-    ToggleSetting {
-        settingKey: "behind"
-        label: "Behind whoever is in the wallpaper"
-        description: "Needs dux-depth for the wallpaper"
-        defaultValue: false
     }
 }

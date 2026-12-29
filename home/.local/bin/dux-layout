@@ -32,6 +32,7 @@ import argparse, hashlib, json, os, re, subprocess, sys
 HOME = os.path.expanduser('~')
 SAVED = HOME + '/.local/state/dux-dotfiles'  # what install.sh keeps from before
 LOOK = os.path.realpath(__file__ + '/../../../../look.json')
+FOLDER = os.path.realpath(__file__ + '/../../../.config/dms/plugins')
 SETTINGS, PLUGINS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.config/dms/plugin_settings.json', HOME + '/.local/state/dms/session.json'
 # Sizes on a screen 1234 high; others get them scaled. (plugin, name, width, height, least width, least height)
 CARDS = {
@@ -42,7 +43,7 @@ CARDS = {
 CLOCKS = {'digits': (900, 420), 'stacked': (430, 560), 'day': (1150, 400), 'dots': (900, 340), 'hands': (470, 470), 'words': (760, 430)}
 MEDIA = {'tall': (365, 428, 240, 300), 'wide': (430, 190, 300, 130), 'strip': (430, 84, 300, 76)}
 LAYOUTS = {'scene': list(CARDS), 'split': ['clock', 'media', 'discord'], 'minimal': ['clock', 'media'], 'keep': []}
-DAEMONS = ('wallpaperScene', 'videoFocus', 'appIcons', 'addons', 'duxColors')  # the plugins without a card that one can do without
+DAEMONS = ('wallpaperScene', 'videoFocus', 'appIcons', 'addons', 'duxColors')  # what has no card and one can do without
 # Where the AI tools that the card can show keep their things.
 AI = {'claude': '.claude', 'codex': '.codex', 'agy': '.gemini/antigravity-cli', 'opencode': '.local/share/opencode', 'ollama': '.ollama'}
 EDGE, GAP, BAR, DOCK = 23, 14, 64, 96  # room at the edges of a screen, and at those with a bar or the dock
@@ -309,7 +310,8 @@ def change(a):
     plugins, settings, session = load(PLUGINS), load(SETTINGS), load(SESSION)
     instances, positions = settings.setdefault('desktopWidgetInstances', []), session.setdefault('desktopWidgetInstancePositions', {})
     for plugin in a.on:
-        plugins.setdefault(plugin, {})['enabled'] = True
+        for id in {plugin, PARTS.get(plugin, plugin)}:
+            plugins.setdefault(id, {})['enabled'] = True
         title = next((c[1] for c in CARDS.values() if c[0] == plugin), None)
         there = [i for i in instances if i['widgetType'] == plugin]
         if there and not any(i.get('enabled', True) for i in there):
@@ -382,11 +384,12 @@ def arguments():
 
 def switch(plugins, chosen):
     """Of the plugins that belong to this, those chosen on and the others off"""
-    shipped = os.path.realpath(__file__ + '/../../../.config/dms/plugins')
-    # The add-ons among them are on only if asked for.
-    addons = [p for p in os.listdir(shipped) if 'addon' in load(f'{shipped}/{p}/plugin.json').get('capabilities', [])]
-    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons, *(p for p in chosen if p != 'none')):
+    # The add-ons among them are on only if asked for, and so are the parts of a plugin.
+    addons = [id for id, about in SHIPPED.items() if 'addon' in about.get('capabilities', [])]
+    for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons, *(p for p in PARTS if p != 'themeSwitcher'), *(p for p in chosen if p != 'none')):
         plugins.setdefault(plugin, {})['enabled'] = plugin in (*chosen, 'clockCard')
+    for whole in PARTS.values():
+        plugins.setdefault(whole, {})['enabled'] = True
 
 def named(*screens):
     """Screens the way Dux writes them down"""
@@ -483,6 +486,9 @@ def set_bars(settings, stage, others):
         bars['default']['screenPreferences'] = named(stage)
         bars['sides'].update(enabled=bool(others), screenPreferences=named(*others))
 
+SHIPPED = {p: load(f'{FOLDER}/{p}/plugin.json') for p in os.listdir(FOLDER)}
+PARTS = {part: id for id, about in SHIPPED.items() for part in about.get('parts', {})}  # and the plugin that each is a part of
+
 def main():
     a = arguments()
     if a.name == 'keep' and (a.on or a.off or a.forget or a.look):
@@ -529,7 +535,7 @@ def main():
         side = (others or [stage])[0]
         places['gaming'] = (arrange(side, ['gaming'], looks[side['name']][0], False, edges(settings, side))['gaming'], side)
     set_cards(a, clock, places, settings, positions, plugins)
-    for daemon in ('themeSwitcher', *DAEMONS):
+    for daemon in ('themeSwitcher', *DAEMONS, *PARTS.values()):
         plugins.setdefault(daemon, {}).setdefault('enabled', True)
     plugins.setdefault('wallpaperScene', {}).update(enabled=scene and (not a.plugins or 'wallpaperScene' in a.plugins), screen=a.screen or plugins.get('wallpaperScene', {}).get('screen', 'largest'))
     set_lock_screen(a, clock, plain, places, stage, others, looks, settings, positions, plugins)

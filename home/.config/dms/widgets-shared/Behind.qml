@@ -18,7 +18,7 @@ Item {
 
     readonly property var scene: active ? Scene.of(screenName, lockScreen) : null
     readonly property bool skyline: far && (scene?.info?.far ?? false)
-    readonly property bool cut: !empty && (scene?.on("behind") ?? false) && ((scene?.subjects.length ?? 0) > 0 || skyline) && front.ready && (!skyline || horizon.status === Image.Ready) && scene.hidden(at.x, at.y, width, height) < limit
+    readonly property bool cut: !empty && ((scene?.subjects.length ?? 0) > 0 || skyline) && front.ready && (!skyline || horizon.status === Image.Ready) && scene.hidden(at.x, at.y, width, height) < limit
 
     Item {
         id: holder
