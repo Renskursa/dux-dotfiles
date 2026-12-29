@@ -4,11 +4,12 @@ import Quickshell.Io
 import Quickshell.Wayland
 import qs.Common
 import qs.DCommon.Widgets
+import qs.Services
 import "../../../widgets-shared"
 import "../../../widgets-shared/samples.js" as Samples
 
 // How things look: the effects of the wallpaper, the weather in it, how workspaces change and the parts of the clock, for the
-// theme in use or for all of them, and code of your own. What is on and where is in the settings of the plugins, everything else in Dux's own.
+// theme in use or for all of them, code of your own and widgets of your own. What is on and where is in the settings of the plugins, everything else in Dux's own.
 PanelWindow {
     id: root
 
@@ -69,12 +70,40 @@ PanelWindow {
         })
     ]
     property string written: "" // the one being changed: its kind and id
-    readonly property var code_: drawn.find(d => d.kind + d.id === written) ?? null
+    readonly property var code_: written === "widget" ? { text: "New widget", kind: "widget", card: "", id: "", chosen: "" } : [...drawn, ...widgets].find(d => d.kind + d.id === written) ?? null
     function pick(name: string): void {
         if (code_.kind === "wallpaper")
             daemon.draw(everywhere ? "" : scene.wallpaper, name);
+        else if (code_.kind === "widget" && !code_.id)
+            name && create(name);
+        else if (code_.kind === "widget" && !name) // its code is gone
+            widgets.filter(w => w.chosen === code_.chosen).forEach(w => SettingsData.removeDesktopWidgetInstance(w.id));
+        else if (code_.kind === "widget")
+            SettingsData.updateDesktopWidgetInstance(code_.id, { name: name, config: Object.assign({}, SettingsData.getDesktopWidgetInstance(code_.id).config, { code: name }) });
         else
             SettingsData.updateDesktopWidgetInstanceConfig(code_.id, code_.kind === "card" ? { look: name } : name ? { face: "custom", code: name } : { face: "digits" });
+    }
+
+    // Widgets of your own, each of which the plugin ownCard draws
+    readonly property var widgets: SettingsData.desktopWidgetInstances.filter(i => i.widgetType === "ownCard").map(i => ({ text: i.config?.code || i.name, icon: "widgets", kind: "widget", card: "", id: i.id, chosen: i.config?.code ?? "", on: i.enabled }))
+    function create(name: string): void {
+        if (!daemon.pluginService.loadedPlugins?.ownCard)
+            daemon.pluginService.enablePlugin("ownCard");
+        const it = SettingsData.createDesktopWidgetInstance("ownCard", name, { code: name, displayPreferences: [{ name: screen.name, model: screen.model }] });
+        SessionData.updateDesktopWidgetInstancePosition(it.id, SettingsData.getScreenDisplayName(screen), Object.assign({ anchorX: undefined, anchorY: undefined }, free(320, 200))); // not from the middle, where Dux puts it
+        written = "widget" + it.id;
+    }
+    // Where there is room between the other widgets and next to this panel, or else in the middle
+    function free(w: int, h: int): var {
+        const at = (anchor, offset, extent, size) => anchor === "center" ? (extent - size) / 2 + offset : anchor === "end" ? extent - size - offset : offset;
+        const taken = SettingsData.desktopWidgetInstances.filter(i => i.enabled).map(i => SessionData.desktopWidgetInstancePositions[i.id]?.[SettingsData.getScreenDisplayName(screen)]).filter(p => p?.width)
+            .map(p => [at(p.anchorX, p.x, screen.width, p.width), at(p.anchorY, p.y, screen.height, p.height), p.width, p.height]);
+        const from = left ? width + 24 : 24, to = screen.width - (left ? 24 : width + 24) - w;
+        for (let y = 72; y <= screen.height - 110 - h; y += 16)
+            for (let x = from; x <= to; x += 16)
+                if (taken.every(t => x + w + 14 <= t[0] || t[0] + t[2] + 14 <= x || y + h + 14 <= t[1] || t[1] + t[3] + 14 <= y))
+                    return { x: x, y: y, width: w, height: h };
+        return { x: Math.max(from, (from + to) / 2), y: (screen.height - h) / 2, width: w, height: h };
     }
 
     screen: daemon.stage
@@ -118,7 +147,7 @@ PanelWindow {
         Label {
             id: heading
             anchors { left: parent.left; right: side.left; top: parent.top; margins: 24 }
-            text: root.code_ ? root.code_.text + ": your own code" : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
+            text: root.code_ ? root.code_.text + (root.code_.kind === "widget" ? "" : ": your own code") : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeXLarge * 1.5
             font.variableAxes: ({ "wght": 700, "wdth": 25, "ROND": 100, "GRAD": 100 })
@@ -212,16 +241,17 @@ PanelWindow {
                 }
                 Label { text: "Your own code"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
                 Repeater {
-                    model: root.drawn.length
+                    model: root.drawn.length + root.widgets.length
                     Item {
                         id: entry
                         required property int index
-                        readonly property var it: root.drawn[index] ?? null
+                        readonly property var it: root.drawn[index] ?? root.widgets[index - root.drawn.length] ?? null
                         width: parent.width
                         height: 46
                         Icon { id: sign; anchors.verticalCenter: parent.verticalCenter; name: entry.it?.icon ?? ""; size: 22; color: Theme.surfaceVariantText }
                         Label { id: what; anchors { left: sign.right; leftMargin: 12; verticalCenter: parent.verticalCenter } text: entry.it?.text ?? "" }
                         Label {
+                            visible: !toggle_.visible
                             anchors { left: what.right; right: pen.left; margins: 12; verticalCenter: parent.verticalCenter }
                             horizontalAlignment: Text.AlignRight
                             elide: Text.ElideRight
@@ -230,11 +260,18 @@ PanelWindow {
                         }
                         DActionButton {
                             id: pen
-                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            anchors { right: toggle_.visible ? toggle_.left : parent.right; rightMargin: toggle_.visible ? 12 : 0; verticalCenter: parent.verticalCenter }
                             iconName: "code"
                             tooltipText: "Write it"
                             buttonSize: 36
                             onClicked: root.written = entry.it.kind + entry.it.id
+                        }
+                        DToggle {
+                            id: toggle_
+                            visible: entry.it?.kind === "widget"
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            checked: entry.it?.on ?? false
+                            onToggled: on => SettingsData.updateDesktopWidgetInstance(entry.it.id, { enabled: on })
                         }
                     }
                 }
@@ -254,11 +291,27 @@ PanelWindow {
             }
         }
 
-        Row {
+        Flow {
             id: foot
-            anchors { left: parent.left; bottom: parent.bottom; margins: 24 }
+            anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 24 }
             spacing: 8
             DButton { text: root.code_ ? "Back" : "Done"; onClicked: root.code_ ? root.written = "" : root.daemon.tuning = false }
+            DButton {
+                visible: !root.code_ && "ownCard" in (root.daemon.pluginService?.availablePlugins ?? {})
+                text: "New widget"
+                iconName: "add"
+                variant: "tonal"
+                onClicked: root.written = "widget"
+            }
+            DButton {
+                visible: root.code_?.kind === "widget" && root.code_.id !== ""
+                text: "Move or resize"
+                variant: "tonal"
+                onClicked: {
+                    root.daemon.tuning = false;
+                    DesktopWidgetRegistry.startEditing(root.screen, false);
+                }
+            }
             DButton {
                 visible: !root.code_ && root.scene?.trust === "no"
                 text: "Let its code run"

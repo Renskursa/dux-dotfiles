@@ -48,6 +48,9 @@ there is for this theme or for all themes, as you choose at the top.
 At the bottom of Customize you can write code of your own (QML), for what flies over the wallpaper, for the clock and for each card. It starts with an
 example that works, shows on the desktop when you save it, and says on which line a mistake is.
 
+"New widget" makes one of your own from an example: text, a picture, a countdown, the load of the computer, what a command says, or a button.
+It is then in the same list, to change, switch off, move or delete.
+
 A theme from somebody else can bring code as well. Before that runs you are asked; without it the wallpaper is a still picture.
 
 ![](gallery/themes.webp)
@@ -185,6 +188,7 @@ program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` 
 |---|---|
 | `home/.config/dms/plugins/` | one folder per card or other plugin |
 | `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in Customize; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
+| `~/.config/dms/widgets/` | widgets of your own, each an `Item` |
 | `~/.config/dms/wallpapers/` | what you wrote in Customize to go over the wallpaper |
 | `~/.config/dms/looks/NAME/` | cards drawn by your own code: `mediaCard.qml`, `discordCard.qml` and so on, each an `Item` with `required property var card`; `loginCard.qml` draws the lock screen, where a line such as `// covers: clock media power` says what it replaces |
 | `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |

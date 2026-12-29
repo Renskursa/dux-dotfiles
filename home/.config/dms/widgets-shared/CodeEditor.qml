@@ -8,27 +8,29 @@ import "tools/Files.js" as Files
 import "samples.js" as Samples
 
 // Draw something with code of your own: pick what is saved or start a new one, change it, save it under a name. For a clock, for
-// what is in the air of a wallpaper, or for a card. What came with the dotfiles is a link and stays as it is.
+// what is in the air of a wallpaper, for a card or a widget of your own. What came with the dotfiles is a link and stays as it is.
 Column {
     id: root
 
-    property string kind: card ? "card" : "clock" // or "wallpaper"
+    property string kind: card ? "card" : "clock" // "wallpaper" or "widget"
     property string card: ""      // the plugin's id
     property string chosen: ""    // the name of the one in use
     property bool editing: true   // or only picking
     property real room: 340       // how high the code may be
     signal picked(string name)
 
-    readonly property string folder: Quickshell.env("HOME") + "/.config/dms/" + { clock: "clocks", wallpaper: "wallpapers", card: "looks" }[kind]
-    readonly property string sample: kind === "card" ? Samples.card(card) : Samples[kind]
+    readonly property string folder: Quickshell.env("HOME") + "/.config/dms/" + { clock: "clocks", wallpaper: "wallpapers", card: "looks", widget: "widgets" }[kind]
+    // What a new one can start from
+    readonly property var samples: kind === "widget" ? Samples.widgets : { New: kind === "card" ? Samples.card(card) : Samples[kind] }
+    property string sample: Object.keys(samples)[0]
     readonly property string none: "None"
-    readonly property string fresh: "New"
     property var saved: []   // names
     property var shipped: [] // those that are links
     property string name: ""
     property string problem: ""
     property bool done: false
     property bool saving: false
+    property bool sure: false // that it may be deleted
 
     // A look is a folder, with a file for each card that it draws.
     function file_(which: string): string {
@@ -46,10 +48,10 @@ Column {
     }
     function open(which: string): void {
         name = which;
-        title.text = which || "My " + (card ? "look" : kind);
+        title.text = which || (kind === "widget" ? sample.replace("New: ", "") : "My " + (card ? "look" : kind));
         problem = "";
-        done = false;
-        editor.text = which ? "" : sample;
+        done = sure = false;
+        editor.text = which ? "" : samples[sample];
         file.path = which ? file_(which) : "";
     }
     function save(): void {
@@ -93,7 +95,7 @@ Column {
         printErrors: false
         atomicWrites: true
         onLoaded: if (!root.saving) editor.text = text()
-        onLoadFailed: if (path && !root.saving) editor.text = root.sample
+        onLoadFailed: if (path && !root.saving) editor.text = root.samples[root.sample]
         onSaved: root.check()
     }
     Process {
@@ -109,18 +111,30 @@ Column {
     }
     Process {
         id: remover
-        onExited: list.running = true
+        onExited: {
+            list.running = true;
+            root.open("");
+            root.picked("");
+        }
     }
 
+    Binding { // which stays when the dropdown sets it itself
+        target: which
+        property: "currentValue"
+        value: root.editing ? root.name || root.sample : root.chosen || root.none
+    }
     DDropdown {
+        id: which
         width: parent.width
         text: "Your own code"
         description: root.editing ? root.folder.replace(Quickshell.env("HOME"), "~") : "Write or change it with Super+F10, C"
-        currentValue: root.chosen || (root.editing ? root.fresh : root.none)
-        options: [root.none, ...root.saved, ...(root.editing ? [root.fresh] : [])]
+        options: root.kind !== "widget" ? [root.none, ...root.saved, ...(root.editing ? Object.keys(root.samples) : [])] : [...(root.editing ? Object.keys(root.samples) : []), ...root.saved]
         onValueChanged: value => {
-            root.open([root.none, root.fresh].includes(value) ? "" : value);
-            if (value !== root.fresh)
+            const fresh = !root.saved.includes(value) && value in root.samples;
+            if (fresh)
+                root.sample = value;
+            root.open(fresh || value === root.none ? "" : value);
+            if (!fresh)
                 root.picked(root.name);
         }
     }
@@ -197,14 +211,14 @@ Column {
             DButton { text: "Save"; iconName: "save"; onClicked: root.save() }
             DButton {
                 visible: root.name !== "" && root.saved.includes(root.name) && !root.shipped.includes(root.name)
-                text: "Delete"
+                text: root.sure ? "Delete for good" : "Delete"
                 iconName: "delete"
                 variant: "tonal"
                 onClicked: {
+                    if (!root.sure)
+                        return root.sure = true;
                     remover.command = ["rm", "--", root.file_(root.name)];
                     remover.running = true;
-                    root.open("");
-                    root.picked("");
                 }
             }
         }

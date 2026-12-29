@@ -8,6 +8,7 @@ Column {
 
     property string background: "surface"
     property int darkness: 40
+    property alias code: own
 
     width: parent.width
     spacing: Theme.spacingL

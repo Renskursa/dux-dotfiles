@@ -213,6 +213,8 @@ def use(name):
         for i in state['settings'].get(key, []):
             # Names of code in ~/.config/dms, not a way to somewhere else.
             i['config'].update({k: '' for k in ('look', 'code') if '/' in str(i['config'].get(k, ''))})
+            if i['widgetType'] == 'ownCard' and not os.path.exists(f"{HOME}/.config/dms/widgets/{i['config'].get('code')}.qml"):
+                continue  # one that was deleted since, or of somebody else
             own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
         for i in there.values():
