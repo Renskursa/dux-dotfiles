@@ -117,7 +117,6 @@ spotify_apps() { ls -d {/opt,/usr/share,~/.local/share/spotify-launcher/install/
 needs_spotify() { [ -n "$(spotify_apps)" ] || echo Spotify; }
 has_spotify() { picked_spotify && [ ! -e "$(spotify_apps)/xpui.spa" ]; } # which is back after an update
 picked_spotify() { [ -d ~/.config/spicetify/Themes/Dux ]; }
-needs_keyboardLight() { [ -e /sys/class/leds/asus::kbd_backlight/kbd_rgb_mode ] || echo "an ASUS TUF laptop"; }
 needs_lone-super() { arch || echo Arch; }
 has_lone-super() { enabled niri-keyd-lonesuper; }
 # These two are patches for one niri, so it is built once with all that is wanted.
@@ -425,6 +424,7 @@ arrange() {
 
 setup() {
     local key arranged=
+    relight
     look_around "${1:-}"
     if [ "${1:-}" != --yes ]; then
         [ -t 0 ] && [ -t 1 ] || { echo "This asks what you want, so it needs a terminal. Without one: install.sh --yes"; exit 1; }
@@ -479,7 +479,26 @@ unite() {
     find ~/.config/dms/{clocks,looks} -type f -name '*.qml' -exec sed -i -E 's#plugins/((ai|clock|discord|games|gaming|media|servers)Card/)#plugins/ownCard/\1#g' {} + 2> /dev/null || true
 }
 
+# The keyboard light was an add-on of its own. It lit nothing else, so OpenRGB is not started for it.
+relight() {
+    python3 - ~/.config/dms/plugin_settings.json << 'END' || return 0
+import json, os, sys
+path = os.path.realpath(sys.argv[1])
+data = json.load(open(path)) if os.path.exists(path) else {}
+old = data.pop('keyboardLight', None)
+if old is None:
+    sys.exit()
+if old.get('enabled') and 'rgbLights' not in data:
+    data['rgbLights'] = {'enabled': True, 'smooth': old.get('smooth', True), 'start': False}
+with open(path + '.new', 'w') as f:
+    json.dump(data, f, indent=2)
+os.replace(path + '.new', path)
+END
+    [ ! -e "$parts" ] || sed -i 's/^keyboardLight$/rgbLights/' "$parts"
+}
+
 update() {
+    relight
     if ! installed && [ -s "$parts" ]; then
         single=1; look_around ""
         must "Files" set_out

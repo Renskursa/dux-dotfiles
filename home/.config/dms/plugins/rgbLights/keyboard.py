@@ -1,19 +1,14 @@
-#!/usr/bin/env python3
-"""The keyboard in the theme's colour, for as long as no other program wants it.  light.py, kept running by Addon.qml
-
-Reads lines:  #rrggbb smooth    the colour, gliding there; or "rough", at once
-              again             after sleep, when the keyboard may have forgotten its colour
-              take              takes it back from whoever has it
-Prints who has it: theme, a program's name, or left (a command set a colour and is gone).
+"""The keyboard of ASUS TUF laptops, which has one colour. lights.py lights it without OpenRGB, for as long as no other
+program wants it.
 
 Another program that opens the light gets it at once. When it closes, the theme's colour comes back. What a short command
 set stays until the theme's colour changes. In between this sleeps: the kernel wakes it, nothing is polled.
 """
-import colorsys, ctypes, json, os, select, struct, sys, time
+import ctypes, json, os, struct, sys, time
 
 LIGHT = os.path.realpath('/sys/class/leds/asus::kbd_backlight/kbd_rgb_mode')
-STATE = (os.environ.get('XDG_RUNTIME_DIR') or '/tmp') + '/keyboardLight.json'  # outlives a restart of Dux, not a logout
-GLIDE, STEP = 0.8, 0.025  # seconds
+STATE = (os.environ.get('XDG_RUNTIME_DIR') or '/tmp') + '/rgbLights.json'  # outlives a restart of Dux, not a logout
+GLIDE = 0.8  # seconds
 SHORT = 2  # a program that is gone this soon after it took the light was a command
 KNOWN = ('openrgb', 'asusd')  # programs for lights, for when root's open files cannot be seen
 IN_OPEN = 0x20
@@ -56,32 +51,36 @@ def who(first=None):
             return pid
     for pid in pids:
         try:
-            if comm(pid).lower().startswith(KNOWN):
+            if comm(pid).lower().startswith(KNOWN) and b'--server' not in arguments(pid):  # that one only does what it is told
                 return pid
         except OSError:
             pass
 
 
+def arguments(pid):
+    with open(f'/proc/{pid}/cmdline', 'rb') as f:
+        return f.read().split(b'\0')
+
+
 def newer_me(pid):
     """Whether it is this program, started again."""
     try:
-        with open(f'/proc/{pid}/cmdline', 'rb') as f:
-            return os.path.abspath(__file__).encode() in f.read().split(b'\0')
+        return os.path.abspath(sys.argv[0]).encode() in arguments(pid)
     except OSError:
         return False
 
 
 class Keyboard:
-    def __init__(self):
+    id = 'ASUS TUF Laptop Keyboard'
+
+    def __init__(self, changed):
+        self.changed = changed  # called when somebody else has it
         # Kept open, so whoever else opens it is not us. Its folder is watched, as nobody may read the file itself.
         self.light = os.open(LIGHT, os.O_WRONLY | os.O_CLOEXEC)
         libc = ctypes.CDLL(None, use_errno=True)
         self.watch = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
         if self.watch < 0 or libc.inotify_add_watch(self.watch, os.path.dirname(LIGHT).encode(), IN_OPEN) < 0:
-            sys.exit('cannot watch the light: ' + os.strerror(ctypes.get_errno()))
-        self.poll = select.poll()
-        self.poll.register(self.watch, select.POLLIN)
-        self.poll.register(0, select.POLLIN)
+            raise OSError('cannot watch the light: ' + os.strerror(ctypes.get_errno()))
         self.want = self.now = self.glide = self.said = None  # colours are as on a screen, 0 to 1
         self.pid = self.pidfd = None
         self.left, self.since = False, 0
@@ -114,7 +113,7 @@ class Keyboard:
             return  # it is ending just now, and the next event tells
         if said != self.said:
             self.said = said
-            print(said, flush=True)
+            self.changed()
 
     def hold(self, pid):
         self.release()
@@ -124,11 +123,9 @@ class Keyboard:
             self.left = True
             return
         self.pid, self.left = pid, False
-        self.poll.register(self.pidfd, select.POLLIN)
 
     def release(self):
         if self.pidfd is not None:
-            self.poll.unregister(self.pidfd)
             os.close(self.pidfd)
         self.pid = self.pidfd = None
         self.left = False
@@ -181,54 +178,42 @@ class Keyboard:
             self.glide = None
             self.save()
 
-    def told(self, line):
-        if line == 'again':
-            self.glide = None
-            self.go(False)
-        elif line == 'take':
-            self.release()
-            self.now = None
-            self.go(True)
-        else:
-            colour, how = line.split()
-            h, s, v = colorsys.rgb_to_hsv(*(int(colour[-6:][i:i + 2], 16) / 255 for i in (0, 2, 4)))
-            # A pale colour is nearly white on LEDs, so it is made stronger. Greys stay white.
-            want = list(colorsys.hsv_to_rgb(h, 0 if s < 0.08 else max(0.8, s), 1))
-            if want != self.want:
-                self.want, self.left = want, False
-            elif self.glide:
-                return
-            self.go(how != 'rough')
+    def set(self, colour, smooth):
+        """The theme's colour, or None to leave the keyboard alone"""
+        if colour != self.want:
+            self.want, self.left = colour, False
+            if colour:
+                self.go(smooth)
+            else:
+                self.glide = self.now = None
+        elif not self.glide:
+            self.go(smooth)
         self.save()
 
-    def run(self):
-        rest = b''
-        while True:
-            for fd, _ in self.poll.poll(STEP * 1000 if self.glide else None):
-                if fd == self.watch:
-                    events, others = os.read(self.watch, 65536), False
-                    while events:
-                        size = 16 + struct.unpack_from('I', events, 12)[0]
-                        others |= events[16:size].rstrip(b'\0') == os.path.basename(LIGHT).encode()
-                        events = events[size:]
-                    if others:
-                        self.opened()
-                elif fd == 0:
-                    data = os.read(0, 4096)
-                    if not data:
-                        return  # Dux is gone
-                    *lines, rest = (rest + data).split(b'\n')
-                    for line in lines:
-                        self.told(line.decode().strip())
-                elif fd == self.pidfd:
-                    self.closed()
-            if self.glide:
-                self.step()
+    def again(self):
+        """After sleep, when the keyboard may have forgotten its colour"""
+        self.glide = None
+        self.go(False)
+        self.save()
 
+    def take(self):
+        """Takes it back from whoever has it."""
+        self.release()
+        self.now = None
+        self.go(True)
+        self.save()
 
-if not os.path.exists(LIGHT):
-    sys.exit('This computer has no keyboard of that kind')
-if not os.access(LIGHT, os.W_OK):
-    # Its package brings the udev rule for that, which works from the next start on.
-    sys.exit('Not allowed to set the colour. Install OpenRGB, then restart the computer once')
-Keyboard().run()
+    def files(self):
+        return [self.watch] + ([self.pidfd] if self.pidfd is not None else [])
+
+    def ready(self, files):
+        if self.pidfd in files:
+            self.closed()
+        if self.watch in files:
+            events, others = os.read(self.watch, 65536), False
+            while events:
+                size = 16 + struct.unpack_from('I', events, 12)[0]
+                others |= events[16:size].rstrip(b'\0') == os.path.basename(LIGHT).encode()
+                events = events[size:]
+            if others:
+                self.opened()

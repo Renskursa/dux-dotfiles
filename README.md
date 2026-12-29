@@ -201,8 +201,17 @@ It also goes along with your fingers on a touchpad if you are in the group `inpu
 it reads the touchpad only. They are in `plugins/windowsAndWorkspaces/workspaceSlide/transition`: a line in
 `styles.js` and a file in `shaders` each, compiled with `shaders/build`. A theme names another with `"transition": "frost"` in its `theme.json`.
 
-The keyboard light is an add-on for ASUS TUF laptops whose keyboard has one colour: it follows the theme, and makes way for any other
-program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` takes it back.
+RGB lights is an add-on that puts keyboards, mice, memory, fans, light strips and lamps in the theme's colours: everything that
+[OpenRGB](https://openrgb.org) knows. It starts OpenRGB in the background if needed. In its settings you choose the brightness, one colour or
+several, and which lights to leave alone. What you set in OpenRGB or a game stays until the theme changes; `dms ipc call rgbLights take`
+brings the theme back sooner, and `dms ipc call rgbLights status` lists the lights. If some are missing:
+
+- restart the computer once after OpenRGB was installed, for the permission to use them
+- strips and fans on a motherboard need their number of LEDs, and lamps on your network (Hue, LIFX, Nanoleaf, Govee, WLED with DDP) their
+  address: set those once in OpenRGB, then close it
+
+The keyboard of ASUS TUF laptops, which has one colour, needs no OpenRGB in the background: switch off "Start OpenRGB" in the settings if
+it is your only light. It makes way for any other program that sets it, and takes the theme's colour again when that program closes.
 
 ## Change it
 
