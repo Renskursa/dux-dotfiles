@@ -55,7 +55,8 @@ A theme from somebody else can bring code as well. Before that runs you are aske
 
 ![](gallery/themes.webp)
 
-Right click the desktop to move cards or change their settings, such as whether one stands behind whoever is in the wallpaper.
+Right click the desktop to move cards or change their settings, such as their z-index: the higher one is in front.
+Objects in the wallpaper have one too; change them all with <kbd>Super</kbd>+<kbd>F10</kbd>, <kbd>C</kbd>.
 
 In Dux's settings under Plugins you choose what is on. Besides "Desktop widgets", which has all the cards, there are three:
 

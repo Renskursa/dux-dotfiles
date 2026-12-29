@@ -98,7 +98,7 @@ DesktopPluginComponent {
 
     Behind {
         anchors.fill: parent
-        active: root.pluginData.behind ?? false
+        card: root
         lockScreen: root.lockScreen
         screenName: root.screenName
         at: root.at

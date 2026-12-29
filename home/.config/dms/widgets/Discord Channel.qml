@@ -124,7 +124,7 @@ DesktopPluginComponent {
 
     Behind {
         anchors.fill: parent
-        active: root.pluginData.behind ?? false
+        card: root
         screenName: root.screenName
         at: root.at
 

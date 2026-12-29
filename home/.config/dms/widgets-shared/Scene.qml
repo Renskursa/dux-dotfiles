@@ -33,6 +33,17 @@ Item {
         return usual.code?.[wallpaper] ?? usual.code?.["*"] ?? "";
     }
 
+    // === What is in front of what ===
+    // Each object in a wallpaper has a z-index (ScreenScene) and so does each widget (Behind, in its setting "z"); the higher one is
+    // in front, and of the same a widget. Without a number of its own a widget has one of these, by its setting "behind".
+    readonly property real farthest: 5
+    readonly property real behind: 15
+    readonly property real front: 30
+    property var widgets: [] // every Behind that there is
+    function zOf(config: var): real {
+        return Number.isFinite(config?.z) ? config.z : config?.behind ? behind : front;
+    }
+
     readonly property var scenes: {
         const found = [];
         for (let i = 0; i < all.count; i++)

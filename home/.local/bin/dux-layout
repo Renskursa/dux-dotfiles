@@ -432,6 +432,7 @@ def set_cards(a, clock, places, settings, positions, plugins):
                 'background': 'none' if card == 'clock' else a.back or ('art' if card == 'media' else 'surface'),
                 'look': a.drawn, 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0,
                 'behind': a.name == 'scene' and card != 'gaming' and (card == 'clock' or not a.front), **special.get(card, {})})
+            instances[id]['config'].pop('z', None)
             positions[id] = {screen['name']: anchored(place, screen)}
             plugins.setdefault(plugin, {})['enabled'] = True
         if id in instances:

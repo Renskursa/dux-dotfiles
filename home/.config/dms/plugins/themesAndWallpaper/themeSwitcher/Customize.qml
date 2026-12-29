@@ -67,6 +67,29 @@ PanelWindow {
         const card = Widgets.of(i);
         return { text: i.config?.widget || i.name, icon: Widgets.kinds[card]?.icon ?? "widgets", kind: "widget", card: card, id: i.id, chosen: i.config?.widget ?? "", on: i.enabled };
     }).filter(w => !w.card || SettingsData.getPluginSetting(w.card, "enabled", true))
+    // What is in front of what on this screen, the nearest first: { key, id: of a widget, name, icon, picture, z, chosen, usual }
+    readonly property var layers: everywhere ? [] : [
+        ...SettingsData.desktopWidgetInstances.filter(i => i.widgetType === "ownCard" && i.enabled && DesktopWidgetRegistry.showsOnScreen(i.config?.displayPreferences ?? ["all"], screen)).map(i => {
+            const live = Scene.widgets.find(w => w && !w.lockScreen && w.card?.instanceId === i.id);
+            const z = live?.zIndex ?? Scene.zOf(i.config);
+            return { key: "", id: i.id, name: i.config?.widget || i.name, icon: Widgets.kinds[Widgets.of(i)]?.icon ?? "widgets", picture: "", z: z, chosen: i.config?.z, usual: z };
+        }).filter(w => SettingsData.getPluginSetting(Widgets.of(SettingsData.getDesktopWidgetInstance(w.id)), "enabled", true)),
+        ...(scene?.objects ?? []).map(o => Object.assign({ id: "", icon: "landscape" }, o))
+    ].map((it, n) => Object.assign(it, { n: n })).sort((a, b) => b.z - a.z || a.n - b.n)
+    function lift(it: var, z: var): void {
+        if (it.id)
+            SettingsData.updateDesktopWidgetInstanceConfig(it.id, { z: z });
+        else
+            daemon.lift(scene.wallpaper, it.key, z);
+    }
+    // Past the next one, up or down, and before what comes after that
+    function pass(index: int, up: bool): void {
+        const others = up ? layers.slice(0, index).reverse() : layers.slice(index + 1);
+        const next = others[0].z, after = others.find(o => up ? o.z > next : o.z < next)?.z;
+        const middle = (next + after) / 2, whole = up ? Math.floor(middle) : Math.ceil(middle);
+        lift(layers[index], after === undefined ? next + (up ? 1 : -1) : whole !== next ? whole : middle);
+    }
+
     property string written: "" // the one being changed: its kind and id
     readonly property var entry_: written === "widget" ? { text: "New widget", kind: "widget", card: "", id: "", chosen: "" } : [...drawn, ...widgets].find(d => d.kind + d.id === written) ?? null
     // A card has code for how it looks, and all that it is made of.
@@ -270,6 +293,74 @@ PanelWindow {
                         }
                     }
                 }
+                Label { visible: root.layers.length > 0; text: "Layers"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
+                Label {
+                    visible: root.layers.length > 0
+                    width: parent.width
+                    text: "The higher the z-index, the closer to you"
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                }
+                Repeater {
+                    model: root.layers.length
+                    Item {
+                        id: layer_
+                        required property int index
+                        readonly property var it: root.layers[index] ?? null
+                        width: parent.width
+                        height: 46
+                        Icon { visible: !face.visible; x: 5; anchors.verticalCenter: parent.verticalCenter; name: layer_.it?.icon ?? ""; size: 22; color: Theme.surfaceVariantText }
+                        Rectangle {
+                            id: face
+                            visible: (layer_.it?.picture ?? "") !== ""
+                            anchors.verticalCenter: parent.verticalCenter
+                            width: 32
+                            height: 40
+                            radius: 8
+                            color: Theme.withAlpha(Theme.surfaceVariantText, 0.45)
+                            Image {
+                                anchors { fill: parent; margins: 3 }
+                                sourceSize.height: 80
+                                fillMode: Image.PreserveAspectFit
+                                asynchronous: true
+                                mipmap: true
+                                source: layer_.it?.picture ?? ""
+                            }
+                        }
+                        Label {
+                            anchors { left: parent.left; leftMargin: 40; right: down.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            text: layer_.it?.name ?? ""
+                            elide: Text.ElideRight
+                        }
+                        DActionButton {
+                            id: down
+                            anchors { right: up.left; verticalCenter: parent.verticalCenter }
+                            enabled: layer_.index < root.layers.length - 1
+                            opacity: enabled ? 1 : 0.3
+                            iconName: "keyboard_arrow_down"
+                            tooltipText: "Further back"
+                            buttonSize: 36
+                            onClicked: root.pass(layer_.index, false)
+                        }
+                        DActionButton {
+                            id: up
+                            anchors { right: number.left; rightMargin: 8; verticalCenter: parent.verticalCenter }
+                            enabled: layer_.index > 0
+                            opacity: enabled ? 1 : 0.3
+                            iconName: "keyboard_arrow_up"
+                            tooltipText: "Closer"
+                            buttonSize: 36
+                            onClicked: root.pass(layer_.index, true)
+                        }
+                        ZField {
+                            id: number
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            chosen: layer_.it?.chosen
+                            usual: layer_.it?.usual ?? 0
+                            onPicked: z => root.lift(layer_.it, z)
+                        }
+                    }
+                }
                 Label { text: "Widgets and your own code"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
                 Repeater {
                     model: root.drawn.length + root.widgets.length
@@ -351,10 +442,13 @@ PanelWindow {
                 onClicked: root.daemon.allow(root.scene.folder, true)
             }
             DButton {
-                visible: !root.code_ && !root.everywhere && Object.keys(Scene.chosen[root.scene?.wallpaper] ?? {}).length > 0
+                visible: !root.code_ && !root.everywhere && (Object.keys(Scene.chosen[root.scene?.wallpaper] ?? {}).length > 0 || root.layers.some(l => l.id && Number.isFinite(l.chosen)))
                 text: "Reset"
                 variant: "text"
-                onClicked: root.daemon.choose(root.scene.wallpaper, "", false)
+                onClicked: {
+                    root.daemon.choose(root.scene.wallpaper, "", false);
+                    root.layers.filter(l => l.id && Number.isFinite(l.chosen)).forEach(l => root.lift(l, undefined));
+                }
             }
         }
     }

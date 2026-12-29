@@ -23,11 +23,20 @@ Item {
         : Quickshell.env("HOME") + "/.local/share/dux-depth/" + wallpaper.split("/").pop().replace(/\.[^.]*$/, "") + "-" + Qt.md5(wallpaper).slice(0, 8)
     // { width, height, native: [w, h], at: folder of the files, light: [x, y] or null, color, subjects: [{ box: [x, y, w, h], moves: [x, y] }],
     //   far: whether there is a skyline (far.png), beam: [x, y] of a light that turns like a lighthouse, sky: weather it always has,
-    //   specks: dust that was painted into it (Specks.qml), and for a subject whole: the box of its file, motion: how it moves (Living.qml),
+    //   specks: dust that was painted into it (Specks.qml), and for a subject its name, whole: the box of its file, motion: how it moves (Living.qml),
     //   own: a wallpaper that draws itself (Own.qml),
     //   cover, tone: rows of digits, how full of subjects each part is and how bright }, places in parts of the picture
     property var info: null
     readonly property var subjects: info?.subjects ?? []
+
+    // What stands before the sky or the wall, with its z-index: 20 for the subjects and 10 for all of the land, or what Customize says
+    readonly property var objects: {
+        const mine = Scene.chosen[wallpaper]?.z ?? {};
+        const found = subjects.map((s, i) => ({ key: String(i), name: s.name ?? (subjects.length > 1 ? `Object ${i + 1}` : "Object"), usual: 20, picture: file(i + ".png") }));
+        if (info?.far)
+            found.push({ key: "far", name: "All but the sky", usual: 10, picture: "" });
+        return found.map(o => Object.assign(o, { chosen: mine[o.key], z: mine[o.key] ?? o.usual }));
+    }
 
     readonly property bool active: !lockScreen && Scene.shows(name) // drawn by the scene plugin
     readonly property bool inLayers: active && info !== null

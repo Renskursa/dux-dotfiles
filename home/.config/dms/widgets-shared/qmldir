@@ -10,6 +10,8 @@ EffectSettings EffectSettings.qml
 Code Code.qml
 CodeEditor CodeEditor.qml
 CodeSetting CodeSetting.qml
+ZField ZField.qml
+ZSetting ZSetting.qml
 Look Look.qml
 CardBase CardBase.qml
 CardTitle CardTitle.qml

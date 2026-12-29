@@ -26,7 +26,7 @@ SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here wh
 TRUSTED = HOME + '/.local/state/dux-trusted.json'  # { folder: { code: its digest, run: whether it may } }
 WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
 # Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
-LOOK = ('widget', 'displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
+LOOK = ('widget', 'displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'z', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
         'hideWhenIdle', 'showDate', 'showWeather', 'showOnOverlay', 'clickThrough', 'syncPositionAcrossScreens')
 PLACES = 'desktopWidgetInstancePositions'
 # What makes up a style, with what Dux starts from.

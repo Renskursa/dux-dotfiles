@@ -15,7 +15,7 @@ Column {
 
     // Dux only asks its direct children to read their values.
     function loadValue(): void {
-        for (const setting of [kind, dark, clear, own, behind])
+        for (const setting of [kind, dark, clear, own, level])
             setting.loadValue();
     }
 
@@ -50,11 +50,5 @@ Column {
         defaultValue: root.darkness
         unit: "%"
     }
-    ToggleSetting {
-        id: behind
-        settingKey: "behind"
-        label: "Behind whoever is in the wallpaper"
-        description: "They cover the edge of the card where they overlap. Needs dux-depth for the wallpaper"
-        defaultValue: false
-    }
+    ZSetting { id: level }
 }

@@ -43,7 +43,7 @@ DesktopPluginComponent {
     Component.onDestruction: holdWeather(false)
 
     // Behind whoever is in the wallpaper, or over their head: it is part of the picture.
-    Pinned { panel: root.lockScreen ? null : root.panel; scene: behind.scene }
+    Pinned { panel: root.lockScreen ? null : root.panel; behind: behind }
 
     // What the faces show.
     readonly property date date: clock.date
@@ -160,7 +160,7 @@ DesktopPluginComponent {
     Behind {
         id: behind
         anchors.fill: parent
-        active: root.pluginData.behind ?? false
+        card: root
         lockScreen: root.lockScreen
         screenName: root.screen?.name ?? ""
         at: root.at

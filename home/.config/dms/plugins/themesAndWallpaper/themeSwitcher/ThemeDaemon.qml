@@ -133,6 +133,13 @@ Item {
         pluginService?.savePluginData?.("wallpaperScene", "chosen", chosen);
     }
 
+    // The z-index of an object in a wallpaper; undefined is the usual one again
+    function lift(wallpaper: string, object: string, z: var): void {
+        const chosen = JSON.parse(JSON.stringify(Scene.chosen));
+        chosen[wallpaper] = Object.assign({}, chosen[wallpaper], { z: Object.assign({}, chosen[wallpaper]?.z, { [object]: z }) });
+        pluginService?.savePluginData?.("wallpaperScene", "chosen", JSON.parse(JSON.stringify(chosen)));
+    }
+
     // Which code of your own is drawn over a wallpaper, or over all that have none of their own chosen
     function draw(wallpaper: string, name: string): void {
         const all = Object.assign({}, Scene.usual.code);
