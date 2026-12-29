@@ -11,7 +11,7 @@ Item {
     property var panel: null // the widget's window
     property var scene: null // its ScreenScene
     readonly property bool wanted: (scene?.inLayers ?? false) && scene.shown && ["windowsAndWorkspaces", "calmWorkspaces"].every(id => SettingsData.getPluginSetting(id, "enabled", false))
-        && (panel?.WlrLayershell?.namespace ?? "").startsWith("dms:desktop-widget:") // in Dux's edit mode it is in another one
+        && (panel?.WlrLayershell?.namespace ?? "").startsWith("dms:desktop-widget:ownCard:dw_clockcard_") // in Dux's edit mode it is in another one
     property bool pinned: false
     property bool renewing: false
 

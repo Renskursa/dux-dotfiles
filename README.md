@@ -57,7 +57,7 @@ A theme from somebody else can bring code as well. Before that runs you are aske
 
 Right click the desktop to move cards or change their settings, such as whether one stands behind whoever is in the wallpaper.
 
-In Dux's settings under Plugins you choose what is on. Besides the cards there are three:
+In Dux's settings under Plugins you choose what is on. Besides "Desktop widgets", which has all the cards, there are three:
 
 | | |
 |---|---|
@@ -186,12 +186,12 @@ program that sets the light, such as OpenRGB. `dms ipc call keyboardLight take` 
 
 | | |
 |---|---|
-| `home/.config/dms/plugins/` | one folder per card or other plugin |
+| `home/.config/dms/plugins/` | one folder per plugin; what the cards need besides their code is in `ownCard/` |
 | `home/.config/dms/clocks/` | clocks as code; put your own next to them, or write them in Customize; a first line such as `// part sun: Sun and moon` with `clock.has("sun")` gives a part its own switch |
-| `~/.config/dms/widgets/` | widgets of your own, each an `Item` |
+| `~/.config/dms/widgets/` | the cards, each a file, and widgets of your own, each an `Item`. Customize changes them; one that came with this is saved as a copy |
 | `~/.config/dms/wallpapers/` | what you wrote in Customize to go over the wallpaper |
 | `~/.config/dms/looks/NAME/` | cards drawn by your own code: `mediaCard.qml`, `discordCard.qml` and so on, each an `Item` with `required property var card`; `loginCard.qml` draws the lock screen, where a line such as `// covers: clock media power` says what it replaces |
-| `home/.config/dms/widgets-shared/` | what the cards share; start a new one from `CardBase.qml` |
+| `home/.config/dms/widgets-shared/` | what the cards share; start a big one from `CardBase.qml` |
 | `home/.local/share/dux-themes/` | one folder per theme; `theme.json` says how it is laid out and can give it its own bar, dock, corners and colours: `dux-theme --help` |
 | `home/.local/bin/` | the commands above; each explains itself at the top |
 | `home/.local/share/dux-colors/effects/` | one file per window effect; put your own in `~/.local/share/dux-colors/effects/` and `dux-effect` lists it, see `dux-effect --help` |

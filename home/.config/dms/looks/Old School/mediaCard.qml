@@ -292,7 +292,7 @@ Item {
     Process {
         id: look
         running: root.tab === "inventory"
-        command: ["python3", "-I", Quickshell.env("HOME") + "/.config/dms/plugins/gamesCard/games.py", "28"]
+        command: ["python3", "-I", Quickshell.env("HOME") + "/.config/dms/plugins/ownCard/gamesCard/games.py", "28"]
         stdout: StdioCollector { onStreamFinished: { try { root.games = JSON.parse(text); } catch (e) {} } }
     }
     Component {

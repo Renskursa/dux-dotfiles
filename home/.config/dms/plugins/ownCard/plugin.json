@@ -1,14 +1,80 @@
 {
     "id": "ownCard",
-    "name": "Your own widget",
-    "description": "Drawn by code that you write in Customize (Super+F10, C)",
-    "version": "1.0.0",
+    "name": "Desktop widgets",
+    "description": "The clock, music and other cards on the desktop and the lock screen, and widgets of your own. Add and change them with Super+F10, C",
+    "version": "2.0.0",
     "author": "Renskursa",
-    "type": "desktop",
-    "capabilities": ["desktop-widget"],
-    "component": "./OwnCard.qml",
+    "type": "composite",
+    "capabilities": [
+        "desktop-widget",
+        "media"
+    ],
+    "components": {
+        "daemon": "./Parts.qml",
+        "desktop": "./OwnCard.qml"
+    },
     "icon": "widgets",
     "settings": "./OwnCardSettings.qml",
     "requires_dms": ">=2.2.0",
-    "permissions": ["settings_read", "settings_write", "process"]
+    "permissions": [
+        "settings_read",
+        "settings_write",
+        "process"
+    ],
+    "parts": {
+        "clockCard": {
+            "name": "Clock",
+            "description": "A clock with six looks, or your own code, that can stand behind whoever is in the wallpaper",
+            "icon": "schedule",
+            "cardSettings": "ClockCardSettings.qml",
+            "size": [640, 300]
+        },
+        "mediaCard": {
+            "name": "Media Player",
+            "description": "Now playing card for the desktop, matching the bar and dash media player",
+            "icon": "music_note",
+            "cardSettings": "MediaCardSettings.qml",
+            "size": [365, 428]
+        },
+        "discordCard": {
+            "name": "Discord Channel",
+            "description": "Recent messages from the text channel open in Vesktop",
+            "icon": "forum",
+            "cardSettings": "DiscordCardSettings.qml",
+            "size": [365, 370]
+        },
+        "gamesCard": {
+            "name": "Continue Playing",
+            "description": "The Steam and Lutris games you played last, ready to start",
+            "icon": "sports_esports",
+            "cardSettings": "GamesCardSettings.qml",
+            "size": [420, 190]
+        },
+        "aiCard": {
+            "name": "AI Sessions",
+            "description": "What Claude Code, Codex, agy, OpenCode and Ollama are doing, and which sessions are waiting for you",
+            "icon": "smart_toy",
+            "cardSettings": "AiCardSettings.qml",
+            "size": [330, 190]
+        },
+        "serversCard": {
+            "name": "Game Servers",
+            "description": "Whether your game servers are up and who is playing",
+            "icon": "dns",
+            "cardSettings": "ServersCardSettings.qml",
+            "size": [230, 190]
+        },
+        "gamingCard": {
+            "name": "Now Gaming",
+            "description": "Appears while a game runs: temperature, memory, play time and graphics driver errors",
+            "icon": "speed",
+            "cardSettings": "GamingCardSettings.qml",
+            "size": [300, 204]
+        },
+        "loginCard": {
+            "name": "Login Screen",
+            "description": "Draws the lock screen with the code of a look, while Dux's own password box does the work",
+            "icon": "lock"
+        }
+    }
 }

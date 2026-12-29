@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import "../widgets-shared"
-import "../plugins/clockCard/faces"
+import "../plugins/ownCard/clockCard/faces"
 
 // Digits that light up when the beam of a lighthouse passes.
 // instead: digits

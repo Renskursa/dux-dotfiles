@@ -2,7 +2,7 @@ import QtQuick
 import Quickshell
 import qs.Common
 import qs.Services
-import "../../plugins/discordCard/Markup.js" as Markup
+import "../../plugins/ownCard/discordCard/Markup.js" as Markup
 import "../../widgets-shared"
 import "Fit.js" as Fit
 

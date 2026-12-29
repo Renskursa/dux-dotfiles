@@ -1,6 +1,6 @@
 import QtQuick
 import qs.Common
-import "../plugins/clockCard/faces"
+import "../plugins/ownCard/clockCard/faces"
 
 // The sun, or at night the moon, on its way across the sky. The time in words stands before it.
 // instead: words

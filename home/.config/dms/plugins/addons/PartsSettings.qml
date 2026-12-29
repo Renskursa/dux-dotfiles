@@ -8,10 +8,13 @@ import qs.Modules.Plugins
 PluginSettings {
     id: root
 
-    readonly property var parts: PluginService.availablePlugins[pluginId]?.parts ?? {}
+    property string whole: pluginId
+    readonly property var parts: PluginService.availablePlugins[whole]?.parts ?? {}
+    property bool usual: false // whether a part is on until it is switched off
+    property var there: Object.keys(parts).filter(part => folders.count > 0 && folders.indexOf(folders.folder + "/" + part) >= 0) // what is installed
     FolderListModel {
-        id: folders // of what is installed
-        folder: Paths.toFileUrl(PluginService.getPluginPath(root.pluginId))
+        id: folders
+        folder: Paths.toFileUrl(PluginService.getPluginPath(root.whole))
         showFiles: false
     }
 
@@ -20,7 +23,7 @@ PluginSettings {
         spacing: Theme.spacingL
 
         Repeater {
-            model: Object.keys(root.parts).filter(part => folders.count > 0 && folders.indexOf(folders.folder + "/" + part) >= 0)
+            model: root.there
             Column {
                 id: part
                 required property string modelData
@@ -35,6 +38,7 @@ PluginSettings {
                     ToggleSetting {
                         id: on
                         settingKey: "enabled"
+                        defaultValue: root.usual
                         label: part.about.name
                         description: part.about.description
                     }
@@ -44,7 +48,7 @@ PluginSettings {
                     width: parent.width - x
                     active: on.value && !!part.about.settings
                     visible: active
-                    source: active ? Paths.toFileUrl(`${PluginService.getPluginPath(root.pluginId)}/${part.modelData}/${part.about.settings}`) : ""
+                    source: active ? Paths.toFileUrl(`${PluginService.getPluginPath(root.whole)}/${part.modelData}/${part.about.settings}`) : ""
                     onLoaded: item.pluginService = root.pluginService
                 }
             }

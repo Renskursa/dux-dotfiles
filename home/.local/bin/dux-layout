@@ -28,6 +28,9 @@ on the desktop. Running this again puts it all back. Cards whose plugin is off i
 you name them.
 """
 import argparse, hashlib, json, os, re, subprocess, sys
+sys.path.insert(0, os.path.realpath(__file__ + '/../../../.config/dms/plugins/ownCard'))
+sys.dont_write_bytecode = True
+from widgets import kind, renewed, there
 
 HOME = os.path.expanduser('~')
 SAVED = HOME + '/.local/state/dux-dotfiles'  # what install.sh keeps from before
@@ -51,7 +54,7 @@ EDGE, GAP, BAR, DOCK = 23, 14, 64, 96  # room at the edges of a screen, and at t
 def load(path):
     try:
         with open(path) as f:
-            return json.load(f)
+            return renewed(json.load(f))
     except FileNotFoundError:
         return {}
 
@@ -74,7 +77,7 @@ def screens():
 
 def servers():
     """The servers written in that card's settings"""
-    return next((i['config'].get('servers') for i in load(SETTINGS).get('desktopWidgetInstances', []) if i['widgetType'] == 'serversCard'), None)
+    return next((i['config'].get('servers') for i in load(SETTINGS).get('desktopWidgetInstances', []) if kind(i) == 'serversCard'), None)
 
 def wanted(card, plugins):
     """Whether there is anything for this card to show, and nobody switched it off"""
@@ -266,7 +269,7 @@ def beside(plugin, screen, settings, session, positions):
     card = next(c for c, about in CARDS.items() if about[0] == plugin)
     full, room = looked(screen, session, settings)[0], edges(settings, screen)
     taken = [where(positions[i['id']][screen['name']], screen) for i in settings['desktopWidgetInstances']
-             if i.get('enabled', True) and i['widgetType'] != plugin and screen['name'] in positions.get(i['id'], {})]
+             if i.get('enabled', True) and kind(i) != plugin and screen['name'] in positions.get(i['id'], {})]
     place = arrange(screen, [card], full, False, room)[card]
     if all(apart(place, t) for t in taken):
         return place
@@ -277,7 +280,7 @@ def beside(plugin, screen, settings, session, positions):
 def wear(look, settings, session):
     """Sets the look, and writes down what was there. What needs a card or a picture that is not here is left as it is."""
     path, own = SAVED + '/look.json', {'settings': dict(look['settings']), 'session': {k: os.path.expanduser(v) for k, v in look['session'].items()}}
-    locked = [i for i in own['settings'].pop('lockScreenWidgetInstances', []) if os.path.isdir(f"{HOME}/.config/dms/plugins/{i['widgetType']}")]
+    locked = [i for i in own['settings'].pop('lockScreenWidgetInstances', []) if i['widgetType'] == 'ownCard' and there(i)]
     if locked:
         own['settings']['lockScreenWidgetInstances'] = locked
     if not os.path.exists(own['session'].get('wallpaperPath', '')):
@@ -313,26 +316,26 @@ def change(a):
         for id in {plugin, PARTS.get(plugin, plugin)}:
             plugins.setdefault(id, {})['enabled'] = True
         title = next((c[1] for c in CARDS.values() if c[0] == plugin), None)
-        there = [i for i in instances if i['widgetType'] == plugin]
-        if there and not any(i.get('enabled', True) for i in there):
-            there[0]['enabled'] = True
-        elif title and not there:
+        those = [i for i in instances if kind(i) == plugin]
+        if those and not any(i.get('enabled', True) for i in those):
+            those[0]['enabled'] = True
+        elif title and not those:
             every, id = screens(), f'dw_{plugin.lower()}_1'
             screen = every[1] if plugin == 'gamingCard' and every[1:] else every[0]  # never over the game itself
             place = beside(plugin, screen, settings, session, positions)
             card = next(c for c, about in CARDS.items() if about[0] == plugin)
-            instances.append({'id': id, 'widgetType': plugin, 'name': title, 'enabled': True, 'config': {
-                **first(card), 'displayPreferences': named(screen), 'background': 'art' if card == 'media' else 'surface',
+            instances.append({'id': id, 'widgetType': 'ownCard', 'name': title, 'enabled': True, 'config': {
+                'widget': title, **first(card), 'displayPreferences': named(screen), 'background': 'art' if card == 'media' else 'surface',
                 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0, 'behind': False, **SPECIAL.get(card, {})}})
             positions[id] = {screen['name']: anchored(place, screen)}
     for plugin in a.off:
         plugins.setdefault(plugin, {})['enabled'] = False
     for plugin in a.forget:
         plugins.pop(plugin, None)
-        for kind in ('desktopWidgetInstances', 'lockScreenWidgetInstances'):
-            gone = [i['id'] for i in settings.get(kind, []) if i['widgetType'] == plugin]
+        for key in ('desktopWidgetInstances', 'lockScreenWidgetInstances'):
+            gone = [i['id'] for i in settings.get(key, []) if plugin in (kind(i), i['widgetType'])]
             if gone:
-                settings[kind] = [i for i in settings[kind] if i['id'] not in gone]
+                settings[key] = [i for i in settings[key] if i['id'] not in gone]
             for id in gone:
                 positions.pop(id, None)
     if a.look == 'back':
@@ -387,7 +390,7 @@ def switch(plugins, chosen):
     # The add-ons among them are on only if asked for, and so are the parts of a plugin.
     addons = [id for id, about in SHIPPED.items() if 'addon' in about.get('capabilities', [])]
     for plugin in (*(c[0] for c in CARDS.values()), *DAEMONS, *addons, *(p for p in PARTS if p != 'themeSwitcher'), *(p for p in chosen if p != 'none')):
-        plugins.setdefault(plugin, {})['enabled'] = plugin in (*chosen, 'clockCard')
+        plugins.setdefault(plugin, {})['enabled'] = plugin in (*chosen, 'clockCard', 'loginCard')
     for whole in PARTS.values():
         plugins.setdefault(whole, {})['enabled'] = True
 
@@ -421,9 +424,10 @@ def set_cards(a, clock, places, settings, positions, plugins):
         if card in places:
             place, screen = places[card]
             if id not in instances:
-                instances[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': first(card)}
+                instances[id] = {'id': id, 'widgetType': 'ownCard', 'name': title, 'config': first(card)}
                 settings['desktopWidgetInstances'].append(instances[id])
             instances[id]['config'].update({
+                'widget': title,
                 'displayPreferences': named(screen),
                 'background': 'none' if card == 'clock' else a.back or ('art' if card == 'media' else 'surface'),
                 'look': a.drawn, 'backgroundOpacity': {'media': 15, 'gaming': 55}.get(card, 40), 'transparency': 0,
@@ -438,9 +442,9 @@ def set_lock_screen(a, clock, plain, places, stage, others, looks, settings, pos
     lock = {i['id']: i for i in settings.get('lockScreenWidgetInstances') or []}
     if 'lock_clockcard' not in lock:
         return
-    for id, plugin, title in ('lock_sideclock', 'clockCard', 'Clock on the other screens'), ('lock_logincard', 'loginCard', 'Login Screen'):
+    for id, widget, title in ('lock_sideclock', 'Clock', 'Clock on the other screens'), ('lock_logincard', 'Login Screen', 'Login Screen'):
         if id not in lock:
-            lock[id] = {'id': id, 'widgetType': plugin, 'name': title, 'config': {'background': 'none', 'behind': plugin == 'clockCard'}}
+            lock[id] = {'id': id, 'widgetType': 'ownCard', 'name': title, 'config': {'widget': widget, 'background': 'none', 'behind': widget == 'Clock'}}
     settings['lockScreenWidgetInstances'] = [lock['lock_logincard']] + [i for i in lock.values() if i['id'] != 'lock_logincard']  # the first is on top
     plugins.setdefault('loginCard', {})['enabled'] = True
 

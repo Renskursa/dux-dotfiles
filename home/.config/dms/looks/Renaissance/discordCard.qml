@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Effects
 import Quickshell
 import qs.Common
-import "../../plugins/discordCard/Markup.js" as Markup
+import "../../plugins/ownCard/discordCard/Markup.js" as Markup
 
 // The channel as a letter. Its seal hides what is written, and shows it again.
 // size: 310, 430

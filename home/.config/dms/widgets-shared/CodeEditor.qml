@@ -16,6 +16,7 @@ Column {
     property string card: ""      // the plugin's id
     property string chosen: ""    // the name of the one in use
     property bool editing: true   // or only picking
+    property string label: kind === "widget" ? "Widget" : "Your own code"
     property real room: 340       // how high the code may be
     signal picked(string name)
 
@@ -126,7 +127,7 @@ Column {
     DDropdown {
         id: which
         width: parent.width
-        text: "Your own code"
+        text: root.label
         description: root.editing ? root.folder.replace(Quickshell.env("HOME"), "~") : "Write or change it with Super+F10, C"
         options: root.kind !== "widget" ? [root.none, ...root.saved, ...(root.editing ? Object.keys(root.samples) : [])] : [...(root.editing ? Object.keys(root.samples) : []), ...root.saved]
         onValueChanged: value => {

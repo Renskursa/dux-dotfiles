@@ -149,7 +149,7 @@ carried=
 is() { declare -F "$1" > /dev/null; }
 folder_of() { (cd "$repo/home/.config/dms/plugins" && find . -mindepth 1 -maxdepth 2 -type d -name "$1" -printf '%P\n'); }
 plugin() { [ -n "$(folder_of "$1")" ]; }
-wholes=(themesAndWallpaper coloursAndIcons windowsAndWorkspaces) # the plugins with parts
+wholes=(themesAndWallpaper coloursAndIcons windowsAndWorkspaces ownCard) # the plugins with parts
 picked() { [[ $plugins = *" $1 "* ]] || { is "picked_$1" && "picked_$1"; }; }
 listed() { grep -qxs "$1" "$parts"; }
 installed() { [ "$(readlink ~/.local/bin/dux-layout)" = "$repo/home/.local/bin/dux-layout" ]; }
@@ -472,7 +472,11 @@ combine() {
 unite() {
     local id new=()
     for id in "${wholes[@]}"; do grep -qs "\"$id\"" ~/.config/dms/plugin_settings.json || new+=("$id"); done
+    # Each card was one too, and in Dux's settings the widgets still say so. dux-layout changes that when it writes them.
+    ! grep -hos '"widgetType": "[a-z]*Card"' ~/.config/dms/settings.json | grep -qv ownCard || new=(ownCard "${new[@]/ownCard/addons}")
     [ ${#new[@]} = 0 ] || step "Plugins that are one now" combine "${new[@]}"
+    # And your own clocks and looks may use something of theirs.
+    find ~/.config/dms/{clocks,looks} -type f -name '*.qml' -exec sed -i -E 's#plugins/((ai|clock|discord|games|gaming|media|servers)Card/)#plugins/ownCard/\1#g' {} + 2> /dev/null || true
 }
 
 update() {
@@ -512,7 +516,9 @@ files_of() {
         echo "$own/$at"
         ! grep -rqs widgets-shared "$repo/home/$own/$at" || echo $shared
         # A part comes with the plugin around it, without the other parts.
-        [[ $at != */* ]] || printf '%s\n' "$own/${at%/*}/"{plugin.json,Parts.qml,Settings.qml}
+        [[ $at != */* ]] || (cd "$repo/home" && find "$own/${at%/*}" -maxdepth 1 -type f)
+        # A widget has its code next to yours.
+        [[ $1 != *Card ]] || (cd "$repo/home" && grep -lx "// widget: $1" .config/dms/widgets/*.qml)
         [[ $at != */* ]] && ! grep -qs '"addon"' "$repo/home/$own/$at/plugin.json" || echo $own/addons
     fi
     case $1 in
@@ -569,7 +575,7 @@ set_out() {
         [ ! -e "$saved/files/$f" ] || mv "$saved/files/$f" "$link" # yours
     done < <(links -print)
     [ -z "$list" ] || link_these <<< "$list"
-    find ~/.config/dms/{plugins,widgets-shared} ~/.local/share/dux-{themes,depth,colors} ~/.local/share/icons/Dux-Apps "$saved/files" -type d -empty -delete 2> /dev/null || true
+    find ~/.config/dms/{plugins,widgets,widgets-shared} ~/.local/share/dux-{themes,depth,colors} ~/.local/share/icons/Dux-Apps "$saved/files" -type d -empty -delete 2> /dev/null || true
 
     mkdir -p "$saved"
     if [ ${#all[@]} = 0 ]; then rm -f "$parts"; else printf '%s\n' "${all[@]}" > "$parts"; fi
@@ -614,15 +620,16 @@ plugin_on() {
     at=$(folder_of "$id")
     if [[ $at = */* ]]; then
         plugins_on "${at%/*}"
+        # A card that was never there needs a place, which only works while Dux stands still for a moment.
+        [[ $id != *Card ]] || grep -qs "dw_${id,,}_1" ~/.config/dms/settings.json || { "$layout" keep --on "$id"; return; }
         case $(dms ipc call "${at%/*}" enable "$id" 2> /dev/null || true) in *SUCCESS*) ;; *) "$layout" keep --on "$id" ;; esac
+        [[ $id != *Card ]] || dms ipc call desktopWidget enable "dw_${id,,}_1" > /dev/null 2>&1 || true
         return
     fi
-    # A card that was never there needs a place, which only works while Dux stands still for a moment.
-    if { [[ $id != *Card ]] || grep -qs "dw_${id,,}_1" ~/.config/dms/settings.json; } && dms ipc call plugin-scan scan > /dev/null 2>&1; then
+    if dms ipc call plugin-scan scan > /dev/null 2>&1; then
         for _ in {1..20}; do # a new folder is found a moment after the scan
             case $(dms ipc call plugins enable "$id" 2> /dev/null) in
-                *SUCCESS*) [[ $id != *Card ]] || dms ipc call desktopWidget enable "dw_${id,,}_1" > /dev/null 2>&1 || true
-                           return 0 ;;
+                *SUCCESS*) return 0 ;;
             esac
             sleep 0.25
         done

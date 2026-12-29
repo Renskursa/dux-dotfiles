@@ -23,7 +23,7 @@ PanelWindow {
 
     readonly property var scene: Scene.of(screen?.name ?? "")
     readonly property var info: scene?.info ?? null
-    readonly property var clock: SettingsData.desktopWidgetInstances.find(i => i.widgetType === "clockCard" && i.enabled)?.config ?? {}
+    readonly property var clock: SettingsData.desktopWidgetInstances.find(i => Widgets.of(i) === "clockCard" && i.enabled)?.config ?? {}
     readonly property bool sliding: ["windowsAndWorkspaces", "workspaceSlide"].every(id => SettingsData.getPluginSetting(id, "enabled", false))
     readonly property bool coded: clock.face === "custom"
     readonly property string face: coded ? clock.code : (clock.face ?? "digits").replace(/^./, c => c.toUpperCase())
@@ -61,36 +61,51 @@ PanelWindow {
         { title: "Clock", rows: code.parts.map(p => ({ effect: face + "/" + p.id, text: p.text, icon: "schedule" })) }
     ].map(g => ({ title: g.title, more: g.more ?? "", rows: g.rows.filter(Boolean) })).filter(g => g.rows.length > 0 || g.more)
 
-    // What can be drawn by code of your own: { text, icon, kind, card, id: of the widget, chosen }
-    readonly property var drawn: [
-        { text: "Over the wallpaper", icon: "landscape", kind: "wallpaper", card: "", id: "", chosen: everywhere ? Scene.usual.code?.["*"] ?? "" : Scene.code(scene?.wallpaper ?? "") },
-        ...SettingsData.desktopWidgetInstances.filter(i => i.enabled && (i.widgetType === "clockCard" || i.widgetType in Samples.cards) && daemon.pluginService?.loadedPlugins?.[i.widgetType]).map(i => {
-            const plugin = daemon.pluginService.availablePlugins[i.widgetType], clock = i.widgetType === "clockCard";
-            return { text: plugin.name, icon: plugin.icon, kind: clock ? "clock" : "card", card: clock ? "" : i.widgetType, id: i.id, chosen: (clock ? i.config?.face === "custom" && i.config.code : i.config?.look) || "" };
-        })
-    ]
+    // What can be changed: { text, icon, kind: of code, card: which kind of widget, id: of the widget, chosen: the name of the code }
+    readonly property var drawn: [{ text: "Over the wallpaper", icon: "landscape", kind: "wallpaper", card: "", id: "", chosen: everywhere ? Scene.usual.code?.["*"] ?? "" : Scene.code(scene?.wallpaper ?? "") }]
+    readonly property var widgets: SettingsData.desktopWidgetInstances.filter(i => i.widgetType === "ownCard").map(i => {
+        const card = Widgets.of(i);
+        return { text: i.config?.widget || i.name, icon: Widgets.kinds[card]?.icon ?? "widgets", kind: "widget", card: card, id: i.id, chosen: i.config?.widget ?? "", on: i.enabled };
+    }).filter(w => !w.card || SettingsData.getPluginSetting(w.card, "enabled", true))
     property string written: "" // the one being changed: its kind and id
-    readonly property var code_: written === "widget" ? { text: "New widget", kind: "widget", card: "", id: "", chosen: "" } : [...drawn, ...widgets].find(d => d.kind + d.id === written) ?? null
+    readonly property var entry_: written === "widget" ? { text: "New widget", kind: "widget", card: "", id: "", chosen: "" } : [...drawn, ...widgets].find(d => d.kind + d.id === written) ?? null
+    // A card has code for how it looks, and all that it is made of.
+    readonly property bool twofold: entry_?.kind === "widget" && (entry_.card === "clockCard" || entry_.card in Samples.cards)
+    property bool whole: false
+    readonly property var code_: {
+        if (!twofold || whole)
+            return entry_ && Object.assign({}, entry_, { card: "" }); // which is only for looks
+        const clock = entry_.card === "clockCard", config = SettingsData.getDesktopWidgetInstance(entry_.id)?.config ?? {};
+        return Object.assign({}, entry_, { kind: clock ? "clock" : "card", card: clock ? "" : entry_.card, chosen: (clock ? config.face === "custom" && config.code : config.look) || "" });
+    }
+    onWrittenChanged: whole = false
     function pick(name: string): void {
+        Widgets.refresh();
         if (code_.kind === "wallpaper")
             daemon.draw(everywhere ? "" : scene.wallpaper, name);
         else if (code_.kind === "widget" && !code_.id)
             name && create(name);
+        else if (code_.kind === "widget" && !name && entry_.card) // what it was a copy of
+            widgets.filter(w => w.chosen === code_.chosen).forEach(w => use(w.id, Widgets.kinds[entry_.card].name));
         else if (code_.kind === "widget" && !name) // its code is gone
             widgets.filter(w => w.chosen === code_.chosen).forEach(w => SettingsData.removeDesktopWidgetInstance(w.id));
         else if (code_.kind === "widget")
-            SettingsData.updateDesktopWidgetInstance(code_.id, { name: name, config: Object.assign({}, SettingsData.getDesktopWidgetInstance(code_.id).config, { code: name }) });
+            use(code_.id, name);
         else
             SettingsData.updateDesktopWidgetInstanceConfig(code_.id, code_.kind === "card" ? { look: name } : name ? { face: "custom", code: name } : { face: "digits" });
     }
 
-    // Widgets of your own, each of which the plugin ownCard draws
-    readonly property var widgets: SettingsData.desktopWidgetInstances.filter(i => i.widgetType === "ownCard").map(i => ({ text: i.config?.code || i.name, icon: "widgets", kind: "widget", card: "", id: i.id, chosen: i.config?.code ?? "", on: i.enabled }))
+    function use(id: string, widget: string): void {
+        SettingsData.updateDesktopWidgetInstance(id, { name: widget, config: Object.assign({}, SettingsData.getDesktopWidgetInstance(id).config, { widget: widget }) });
+    }
     function create(name: string): void {
+        const kind = Widgets.kind(name);
+        if (kind && !SettingsData.getPluginSetting(kind, "enabled", true))
+            daemon.pluginService.savePluginData(kind, "enabled", true);
         if (!daemon.pluginService.loadedPlugins?.ownCard)
             daemon.pluginService.enablePlugin("ownCard");
-        const it = SettingsData.createDesktopWidgetInstance("ownCard", name, { code: name, displayPreferences: [{ name: screen.name, model: screen.model }] });
-        SessionData.updateDesktopWidgetInstancePosition(it.id, SettingsData.getScreenDisplayName(screen), Object.assign({ anchorX: undefined, anchorY: undefined }, free(320, 200))); // not from the middle, where Dux puts it
+        const it = SettingsData.createDesktopWidgetInstance("ownCard", name, { widget: name, displayPreferences: [{ name: screen.name, model: screen.model }] });
+        SessionData.updateDesktopWidgetInstancePosition(it.id, SettingsData.getScreenDisplayName(screen), Object.assign({ anchorX: undefined, anchorY: undefined }, free(...(Widgets.kinds[kind]?.size ?? [320, 200])))); // not from the middle, where Dux puts it
         written = "widget" + it.id;
     }
     // Where there is room between the other widgets and next to this panel, or else in the middle
@@ -122,7 +137,7 @@ PanelWindow {
     FileView {
         id: code
         property var parts: []
-        path: Quickshell.env("HOME") + "/.config/dms/" + (root.coded ? "clocks/" : "plugins/clockCard/faces/") + root.face + ".qml"
+        path: Quickshell.env("HOME") + "/.config/dms/" + (root.coded ? "clocks/" : "plugins/ownCard/clockCard/faces/") + root.face + ".qml"
         printErrors: false
         onPathChanged: parts = []
         onLoaded: parts = text().split("\n").map(line => /^\/\/ part (\w+): (.+)$/.exec(line)).filter(Boolean).map(m => ({ id: m[1], text: m[2] }))
@@ -147,7 +162,7 @@ PanelWindow {
         Label {
             id: heading
             anchors { left: parent.left; right: side.left; top: parent.top; margins: 24 }
-            text: root.code_ ? root.code_.text + (root.code_.kind === "widget" ? "" : ": your own code") : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
+            text: root.code_ ? root.code_.text + (root.code_.kind === "wallpaper" ? ": your own code" : "") : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeXLarge * 1.5
             font.variableAxes: ({ "wght": 700, "wdth": 25, "ROND": 100, "GRAD": 100 })
@@ -171,6 +186,22 @@ PanelWindow {
             onSelectionChanged: (index, selected) => {
                 if (selected)
                     root.everywhere = index === 1;
+            }
+        }
+
+        DButtonGroup {
+            id: much
+            visible: root.twofold
+            anchors.fill: reach
+            fillWidth: true
+            model: ["How it looks", "All of its code"]
+            currentIndex: root.whole ? 1 : 0
+            onSelectionChanged: (index, selected) => {
+                if (!selected || root.whole === (index === 1))
+                    return;
+                writing.again = true; // or it would keep what is typed
+                root.whole = index === 1;
+                writing.again = false;
             }
         }
 
@@ -239,7 +270,7 @@ PanelWindow {
                         }
                     }
                 }
-                Label { text: "Your own code"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
+                Label { text: "Widgets and your own code"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
                 Repeater {
                     model: root.drawn.length + root.widgets.length
                     Item {
@@ -280,8 +311,9 @@ PanelWindow {
 
         Loader {
             id: writing
-            active: root.code_ !== null
-            anchors { left: parent.left; right: parent.right; top: reach.visible ? reach.bottom : heading.bottom; bottom: foot.top; margins: 24; bottomMargin: 16 }
+            property bool again: false
+            active: root.code_ !== null && !again
+            anchors { left: parent.left; right: parent.right; top: reach.visible || much.visible ? reach.bottom : heading.bottom; bottom: foot.top; margins: 24; bottomMargin: 16 }
             sourceComponent: CodeEditor {
                 kind: root.code_?.kind ?? "clock"
                 card: root.code_?.card ?? ""
@@ -304,7 +336,7 @@ PanelWindow {
                 onClicked: root.written = "widget"
             }
             DButton {
-                visible: root.code_?.kind === "widget" && root.code_.id !== ""
+                visible: root.entry_?.kind === "widget" && root.entry_.id !== ""
                 text: "Move or resize"
                 variant: "tonal"
                 onClicked: {

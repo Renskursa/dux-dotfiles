@@ -32,7 +32,7 @@
   "lockScreenWidgetInstances": [
    {
     "id": "lock_clockcard",
-    "widgetType": "clockCard",
+    "widgetType": "ownCard",
     "name": "Clock Card",
     "enabled": true,
     "config": {
@@ -41,12 +41,13 @@
      ],
      "background": "none",
      "backgroundOpacity": 15,
-     "behind": true
+     "behind": true,
+     "widget": "Clock"
     }
    },
    {
     "id": "lock_mediacard",
-    "widgetType": "mediaCard",
+    "widgetType": "ownCard",
     "name": "Media Player",
     "enabled": true,
     "config": {
@@ -60,7 +61,8 @@
      "backgroundOpacity": 15,
      "background": "art",
      "hideOnBar": false,
-     "hideClockOnBar": false
+     "hideClockOnBar": false,
+     "widget": "Media Player"
     }
    },
    {

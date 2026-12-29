@@ -7,6 +7,6 @@ animations {
 // The living wallpaper stays where it is, like the wallpaper itself, and so does the clock that belongs to it.
 layer-rule {
     match namespace="^dux-scene$"
-    match namespace="^dms:desktop-widget:clockCard:" // see widgets-shared/tools/Pinned.qml
+    match namespace="^dms:desktop-widget:ownCard:dw_clockcard_" // see widgets-shared/tools/Pinned.qml
     place-within-backdrop true
 }

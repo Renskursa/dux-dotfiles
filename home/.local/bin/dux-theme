@@ -14,6 +14,9 @@ share what you have set in Dux. In theme.json:  "style": {"fixedRadius": 2, "bar
 and, for colours that are not from the wallpaper, colors.json next to it, which is a colour theme for Dux.
 """
 import argparse, glob, hashlib, json, os, re, shlex, shutil, subprocess, sys, time
+sys.path.insert(0, os.path.realpath(__file__ + '/../../../.config/dms/plugins/ownCard'))
+sys.dont_write_bytecode = True
+from widgets import kind, renewed, there as drawable
 
 HOME = os.path.expanduser('~')
 THEMES = HOME + '/.local/share/dux-themes'
@@ -23,7 +26,7 @@ SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here wh
 TRUSTED = HOME + '/.local/state/dux-trusted.json'  # { folder: { code: its digest, run: whether it may } }
 WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
 # Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
-LOOK = ('displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
+LOOK = ('widget', 'displayPreferences', 'background', 'backgroundOpacity', 'transparency', 'behind', 'look', 'face', 'code', 'style', 'artStyle', 'showLyrics', 'showSeekbar',
         'hideWhenIdle', 'showDate', 'showWeather', 'showOnOverlay', 'clickThrough', 'syncPositionAcrossScreens')
 PLACES = 'desktopWidgetInstancePositions'
 # What makes up a style, with what Dux starts from.
@@ -38,7 +41,7 @@ WALLPAPER = {'wallpaperPath': '', 'isLightMode': False, 'perMonitorWallpaper': F
 def load(path):
     try:
         with open(path) as f:
-            return json.load(f)
+            return renewed(json.load(f))
     except (OSError, ValueError):
         return {}
 
@@ -181,9 +184,9 @@ def use(name):
     theme, state = load(f'{THEMES}/{name}/theme.json'), load(f'{THEMES}/{name}/state.json')
     if state:
         fitted(state)
-    unlocked = state and not any(i['widgetType'] == 'loginCard' for i in state['settings'].get(WIDGETS[1], []))  # kept before themes had a lock screen
+    unlocked = state and not any(kind(i) == 'loginCard' for i in state['settings'].get(WIDGETS[1], []))  # kept before themes had a lock screen
     if not state or unlocked:
-        clock = next((i['config'] for i in state.get('settings', {}).get(WIDGETS[0], []) if i['widgetType'] == 'clockCard'), {})
+        clock = next((i['config'] for i in state.get('settings', {}).get(WIDGETS[0], []) if kind(i) == 'clockCard'), {})
         options = shlex.split(theme['layout']) if 'layout' in theme else ['scene', '--clock', (clock.get('code') if clock.get('face') == 'custom' else clock.get('face')) or 'digits']
         layout = json.loads(subprocess.run([HOME + '/.local/bin/dux-layout', *options, '--print', wallpaper(name)], capture_output=True, text=True, check=True).stdout)
     if unlocked:
@@ -194,7 +197,7 @@ def use(name):
         state['settings']['wallpaperFillMode'] = 'Fill'
         state['session'].update(WALLPAPER, wallpaperPath=wallpaper(name), isLightMode=theme['light'])
         # Not about the wallpaper, and often on another screen: stays as it is.
-        state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if i['widgetType'] != 'gamingCard']
+        state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if kind(i) != 'gamingCard']
         state['session'][PLACES].pop('dw_gamingcard_1', None)
     settings = current_settings()
     shared = load(SHARED) or style(settings)
@@ -212,15 +215,15 @@ def use(name):
         there = {i['id']: i for i in settings.get(key) or []}
         for i in state['settings'].get(key, []):
             # Names of code in ~/.config/dms, not a way to somewhere else.
-            i['config'].update({k: '' for k in ('look', 'code') if '/' in str(i['config'].get(k, ''))})
-            if i['widgetType'] == 'ownCard' and not os.path.exists(f"{HOME}/.config/dms/widgets/{i['config'].get('code')}.qml"):
+            i['config'].update({k: '' for k in ('look', 'code', 'widget') if '/' in str(i['config'].get(k, ''))})
+            if not drawable(i):
                 continue  # one that was deleted since, or of somebody else
             own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
         for i in there.values():
             if 'displayPreferences' in i.get('config', {}):
                 i['config']['displayPreferences'] = renamed(i['config']['displayPreferences'])
-        state['settings'][key] = sorted(there.values(), key=lambda i: i['widgetType'] != 'loginCard')  # the first is on top
+        state['settings'][key] = sorted(there.values(), key=lambda i: kind(i) != 'loginCard')  # the first is on top
     state['session'][PLACES] = {**load(SESSION).get(PLACES, {}), **state['session'][PLACES]}
     effect('prepare', name)
     print(json.dumps({**state, 'name': name}))

@@ -18,7 +18,7 @@ def load(path):
 def names():
     """{folder: name} of all that came with the dotfiles"""
     shipped = glob.glob(glob.escape(os.path.realpath(__file__ + '/../../../.config/dms/plugins')) + '/*/plugin.json')
-    found = {'widgets-shared': 'Shared parts of the cards'}
+    found = {'widgets-shared': 'Shared parts of the widgets', 'widgets': 'Desktop widgets'}
     for p in filter(None, map(load, shipped)):
         found.update({p['id']: p['name'], **{part: about['name'] for part, about in p.get('parts', {}).items()}})
     return found
