@@ -43,7 +43,8 @@ Item {
     }
 
     // Places are in pixels, so a screen of another size, such as after a change of resolution or scale, has them made anew.
-    readonly property string sizes: JSON.stringify([...Quickshell.screens].filter(s => s.width > 0).reduce((all, s) => Object.assign(all, { [s.name]: [s.width, s.height] }), {}))
+    // They go by the names of the screens too, and those can change places at a restart: the model tells which is which.
+    readonly property string sizes: JSON.stringify([...Quickshell.screens].filter(s => s.width > 0).reduce((all, s) => Object.assign(all, { [s.name]: [s.width, s.height, s.model] }), {}))
     onSizesChanged: resized.restart()
     Timer {
         id: resized

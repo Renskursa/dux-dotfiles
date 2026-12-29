@@ -18,7 +18,7 @@ import argparse, glob, json, os, re, shlex, shutil, subprocess, sys, time
 HOME = os.path.expanduser('~')
 THEMES = HOME + '/.local/share/dux-themes'
 SETTINGS, SESSION = HOME + '/.config/dms/settings.json', HOME + '/.local/state/dms/session.json'
-CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set, screens: { name: [width, height] } it was set for }
+CURRENT = HOME + '/.local/state/dux-theme.json'  # { name, state: what was set, screens: { name: [width, height, model] } it was set for }
 SHARED = HOME + '/.local/state/dux-style.json'  # the shared style, kept here while a theme with its own is on
 WIDGETS = ('desktopWidgetInstances', 'lockScreenWidgetInstances')
 # Only these belong to a theme. Everything else in a card's settings, such as its servers, stays as it is.
@@ -72,9 +72,31 @@ def mark(name, state):
     save(CURRENT, {'name': name, 'state': state, 'screens': SCREENS})
     effect('refresh')
 
+def connector(name, model):
+    """Where a monitor is now: after a restart DP-1 and DP-2 can have changed places"""
+    found = [n for n, s in SCREENS.items() if model and s[2:] == [model]]
+    return found[0] if len(found) == 1 else name
+
+def renamed(shown):
+    """A list of screens as Dux writes it down, with the names they have now"""
+    return [{**s, 'name': connector(s['name'], s.get('model'))} if isinstance(s, dict) and 'name' in s else s for s in shown]
+
+def moved(state):
+    """The places in it under the names that the screens have now"""
+    models = {s['name']: s.get('model') for key in WIDGETS for i in state['settings'].get(key, []) for s in i['config'].get('displayPreferences', []) if isinstance(s, dict) and 'name' in s}
+    models.update({n: s[2] for n, s in state.get('screens', {}).items() if len(s) > 2})  # older ones have only the size
+    names = {old: new for old, new in ((n, connector(n, m)) for n, m in models.items()) if old != new}
+    def swapped(by_screen):
+        return {**{k: v for k, v in by_screen.items() if k not in names}, **{new: by_screen[old] for old, new in names.items() if old in by_screen}}
+    session = state['session']
+    session[PLACES] = {id: swapped(places) for id, places in session.get(PLACES, {}).items()}
+    session['monitorWallpapers'] = swapped(session.get('monitorWallpapers') or {})
+    state['screens'] = swapped(state.get('screens', {}))
+    return state
+
 def fitted(state):
-    """The places in it for the screens there are now, where those had another size"""
-    then = state.pop('screens', {})
+    """The places in it for the screens there are now, where those had another name or size"""
+    then = moved(state).pop('screens')
     for places in state['session'].get(PLACES, {}).values():
         for screen, place in places.items():
             if screen in then and screen in SCREENS:
@@ -84,10 +106,10 @@ def fitted(state):
 
 def resized():
     then = load(CURRENT).get('screens', {})
-    return any(then[s] != SCREENS[s] for s in then if s in SCREENS)
+    return any(then[s] != SCREENS[s][:len(then[s])] for s in then if s in SCREENS)
 
 def fit():
-    """When a screen has another size than the theme was set for: as use(), with its name"""
+    """When a screen has another size than the theme was set for, or another monitor its name: as use(), with its name"""
     if resized():
         leave()
         use(current() or 'last-desktop')
@@ -184,12 +206,15 @@ def use(name):
         if key not in BARS:
             state['settings'][key] = value
         elif key in settings:  # or an empty list would take away the bars
-            state['settings'][key] = [{**b, **value.get(b['id'], {})} for b in settings[key]]
+            state['settings'][key] = [{**b, **value.get(b['id'], {}), **({'screenPreferences': renamed(b['screenPreferences'])} if 'screenPreferences' in b else {})} for b in settings[key]]
     for key in WIDGETS:
         there = {i['id']: i for i in settings.get(key) or []}
         for i in state['settings'].get(key, []):
             own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
+        for i in there.values():
+            if 'displayPreferences' in i.get('config', {}):
+                i['config']['displayPreferences'] = renamed(i['config']['displayPreferences'])
         state['settings'][key] = sorted(there.values(), key=lambda i: i['widgetType'] != 'loginCard')  # the first is on top
     state['session'][PLACES] = {**load(SESSION).get(PLACES, {}), **state['session'][PLACES]}
     effect('prepare', name)
