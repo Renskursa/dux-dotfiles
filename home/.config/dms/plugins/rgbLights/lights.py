@@ -238,15 +238,15 @@ class Lights:
         self.go(False)
 
     # === The colours ===
-    def colours(self, gamma=2.2):
+    def colours(self):
         # Brightness as the eye sees it. Only that is corrected for LEDs: done to each of red, green and blue, pink turns red.
-        light = (self.want['brightness'] / 100) ** gamma
+        light = (self.want['brightness'] / 100) ** 2.2
         return [[c * light for c in strong(colour)] for colour in self.want['colours']]
 
     def set_keyboard(self):
         """The keyboard to its wanted colour"""
         if self.keyboard and self.want['colours']:
-            self.keyboard.set(None if self.keyboard.id in self.want['off'] else self.colours(1)[0], self.want['smooth'])  # it corrects by itself
+            self.keyboard.set(None if self.keyboard.id in self.want['off'] else self.colours()[0], self.want['smooth'])
 
     def go(self, smooth):
         """The lights of OpenRGB to the wanted colours. Those that glide take a while, the others change at once."""

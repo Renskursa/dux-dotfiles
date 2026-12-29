@@ -81,7 +81,7 @@ class Keyboard:
         self.watch = libc.inotify_init1(os.O_CLOEXEC | os.O_NONBLOCK)
         if self.watch < 0 or libc.inotify_add_watch(self.watch, os.path.dirname(LIGHT).encode(), IN_OPEN) < 0:
             raise OSError('cannot watch the light: ' + os.strerror(ctypes.get_errno()))
-        self.want = self.now = self.glide = self.said = None  # colours are as on a screen, 0 to 1
+        self.want = self.now = self.glide = self.said = None  # colours are 0 to 1
         self.pid = self.pidfd = None
         self.left, self.since = False, 0
         self.restore()
@@ -154,8 +154,8 @@ class Keyboard:
         self.save()
 
     def show(self, colour):
-        # LEDs are linear, a screen is not. "0 0 R G B 0": now but not saved in the BIOS, a steady light, no speed.
-        rgb = [round(255 * c ** 2.2) for c in colour]
+        # "0 0 R G B 0": now but not saved in the BIOS, a steady light, no speed.
+        rgb = [round(255 * c) for c in colour]
         os.pwrite(self.light, ('0 0 %d %d %d 0\n' % tuple(rgb)).encode(), 0)
         self.now = colour
 
