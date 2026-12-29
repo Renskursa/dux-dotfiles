@@ -7,15 +7,16 @@
   minimal    clock and music
   keep       everything stays where it is; for --plugins, --on, --off, --forget and --look
 
-  --clock digits|stacked|day|dots|hands|words     how the clock looks, or the name of a file in ~/.config/dms/clocks
+  --clock digits|stacked|day|dots|hands|words     how the clock looks, or the name of a file in ~/.config/dms/clocks or of a theme that has one
   --at 0.1,0.1,0.8,0.4                            where the clock goes: left, top, width, height in parts of the picture
   --media tall|wide|strip                         the shape of the music card
   --cards clock,media,servers                     these cards instead of the ones above
   --login 0.2,0.8,ring                            the password on the lock screen: its middle in parts of the picture, and pill, expressive,
                                                   dots, ring or minimal; otherwise where there is room for it
-  --put media=0.8,0.7,0.19,0.2                    where a card goes: left, top, width, height in parts of the screen. For each card
+  --put media=0.8,0.7,0.19,0.2                    where a card goes: left, top, width, height in parts of the screen. For each card, and
+                                                  for the widgets that a theme brings
   --back art|surface|stone                        what the cards are made of
-  --drawn 'Old Game'                              by the code in ~/.config/dms/looks/Old Game, for the cards it has a file for
+  --drawn 'Old Game'                              by the code in ~/.config/dms/looks/Old Game or in a theme, for the cards it has a file for
   --front                                         nobody in the wallpaper stands before the cards
   --screen DP-1                                   where they go; otherwise the largest
   --plugins mediaCard,appIcons                    of Dux's plugins that belong to this, these are on and the others off
@@ -30,7 +31,7 @@ you name them.
 import argparse, hashlib, json, os, re, subprocess, sys
 sys.path.insert(0, os.path.realpath(__file__ + '/../../../.config/dms/plugins/ownCard'))
 sys.dont_write_bytecode = True
-from widgets import kind, renewed, there
+from widgets import THEMES, brought, drawing, kind, renewed, there
 
 HOME = os.path.expanduser('~')
 SAVED = HOME + '/.local/state/dux-dotfiles'  # what install.sh keeps from before
@@ -91,11 +92,9 @@ def wanted(card, plugins):
 def custom(name):
     """What the code of a clock says about itself: which look takes its place where it does not fit and on the lock screen,
     where the password goes in the middle; and, to go around whoever is in front, its place in parts of their box"""
-    try:
-        with open(f'{HOME}/.config/dms/clocks/{name}.qml') as f:
-            code = f.read()
-    except OSError:
-        sys.exit(f"No clock {name}. There are {', '.join(CLOCKS)} and what is in ~/.config/dms/clocks")
+    path = drawing(name, 'clock') or sys.exit(f"No clock {name}. There are {', '.join(CLOCKS)} and what is in ~/.config/dms/clocks")
+    with open(path) as f:
+        code = f.read()
     instead, around = re.search(r'^// instead: (\w+)$', code, re.M), re.search(r'^// around: ([-\d., ]+)$', code, re.M)
     return instead[1] if instead and instead[1] in CLOCKS else 'digits', around and [float(v) for v in around[1].split(',')]
 
@@ -222,20 +221,20 @@ def signing(screen, full, taken, room):
 
 def covers(look):
     """What the lock screen of a look takes the place of, or None if it has none"""
-    try:
-        with open(f'{HOME}/.config/dms/looks/{look}/loginCard.qml') as f:
-            named = re.search(r'^// covers: (.+)$', f.read(), re.M)
-            return named[1].split() if named else []
-    except OSError:
+    path = drawing(look, 'loginCard')
+    if not path:
         return None
+    with open(path) as f:
+        named = re.search(r'^// covers: (.+)$', f.read(), re.M)
+        return named[1].split() if named else []
 
 def roomy(place, look, plugin, screen):
     """A place as large as a look needs, which it names itself for a screen 1080 on its shorter side; it grows away from the nearest edges"""
-    try:
-        with open(f'{HOME}/.config/dms/looks/{look}/{plugin}.qml') as f:
-            least = re.search(r'^// size: (\d+), (\d+)$', f.read(), re.M)
-    except OSError:
-        least = None
+    path = drawing(look, plugin)
+    if not path:
+        return place
+    with open(path) as f:
+        least = re.search(r'^// size: (\d+), (\d+)$', f.read(), re.M)
     if not least:
         return place
     x, y, w, h = place
@@ -435,8 +434,20 @@ def set_cards(a, clock, places, settings, positions, plugins):
             instances[id]['config'].pop('z', None)
             positions[id] = {screen['name']: anchored(place, screen)}
             plugins.setdefault(plugin, {})['enabled'] = True
+            for i in instances.values():  # one more of the same there would only repeat it
+                on = i.get('config', {}).get('displayPreferences') or ['all']
+                if i['id'] != id and i.get('config', {}).get('widget') == title and any(o == 'all' or o in named(screen) for o in on):
+                    i['enabled'] = False
         if id in instances:
             instances[id]['enabled'] = card in places
+    # What the theme brings, and no longer what another one did
+    settings['desktopWidgetInstances'] = [i for i in settings['desktopWidgetInstances'] if not brought(i)]
+    for name, (place, screen) in places.items():
+        if name not in CARDS:
+            id = f'dw_theme_{re.sub(r"[^a-z0-9]+", "_", name.lower())}'
+            settings['desktopWidgetInstances'].append({'id': id, 'widgetType': 'ownCard', 'name': name, 'enabled': True, 'config': {
+                'widget': name, 'look': a.drawn, 'displayPreferences': named(screen), 'background': a.back or 'none', 'behind': not a.front}})
+            positions[id] = {screen['name']: anchored(place, screen)}
 
 def set_lock_screen(a, clock, plain, places, stage, others, looks, settings, positions, plugins):
     """Clock and music as on the desktop, a plain clock on the other screens, and the password where there is room"""
@@ -519,6 +530,12 @@ def main():
     if a.print:
         session.update(wallpaperPath=a.print, perMonitorWallpaper=False)
         settings['wallpaperFillMode'] = 'Fill'
+        # A theme that brings a clock and cards need not name them.
+        theme = os.path.basename(os.path.dirname(a.print))
+        if os.path.dirname(os.path.dirname(a.print)) == THEMES and os.path.isdir(f'{THEMES}/{theme}/look'):
+            a.clock = a.clock or drawing(theme, 'clock') and theme
+        if os.path.isdir(f'{THEMES}/{theme}/look') or os.path.isdir(f'{THEMES}/{theme}/widgets'):
+            a.drawn = a.drawn or theme
     looks = {s['name']: looked(s, session, settings) for s in every}
     full, placed, them = looks[stage['name']]
 
@@ -532,9 +549,10 @@ def main():
         clock, at = plain, None  # nobody to go around, or that part of the picture does not show on this screen
 
     places = {c: (p, stage) for c, p in arrange(stage, [c for c in cards if c != 'gaming'], full, scene, edges(settings, stage), clock, a.media, at).items() if c in cards}
-    places.update({c: (tuple(round(v * s) for v, s in zip(p, (stage['w'], stage['h']) * 2)), stage) for c, p in a.put if c in cards})
+    more = [c for c, p in a.put if brought({'config': {'look': a.drawn, 'widget': c}})]
+    places.update({c: (tuple(round(v * s) for v, s in zip(p, (stage['w'], stage['h']) * 2)), stage) for c, p in a.put if c in [*cards, *more]})
     if a.drawn:
-        places = {c: (roomy(p, a.drawn, CARDS[c][0], s), s) for c, (p, s) in places.items()}
+        places = {c: (roomy(p, a.drawn, CARDS[c][0], s) if c in CARDS else p, s) for c, (p, s) in places.items()}
     if 'gaming' in cards:
         # Never over the game itself, so rather on another screen.
         side = (others or [stage])[0]

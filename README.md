@@ -123,6 +123,27 @@ The included wallpapers work right away. For others, choose "Depth for your own 
 in the installer. It downloads about 7 GB once. Each new wallpaper then takes about half a minute
 on an NVIDIA card, or four minutes without one. AMD is untested.
 
+## Your own themes
+
+```sh
+dux-theme --new "My theme" picture.jpg   # makes ~/.local/share/dux-themes/my-theme from an example that works
+dux-theme my-theme
+```
+
+A theme is one folder, and everything in it is only there while that theme is on. Leave out what you don't want:
+
+| file in it | what it does |
+|---|---|
+| `wallpaper.jpg`, `theme.json` | the picture, where the clock and cards go, and its own bar, dock and corners |
+| `colors.json` | colours that are not taken from the picture |
+| `look/clock.qml`, `look/mediaCard.qml` and so on | how the clock and each card look; `look/loginCard.qml` is the lock screen. Their pictures and fonts go next to them |
+| `widgets/NAME.qml` | a widget of its own, placed with `--put NAME=left,top,width,height` in `layout` |
+| `effect.glsl` | how windows open and close |
+| `transition.frag` | how workspaces change; `dux-theme --build my-theme` compiles it |
+
+Dux shows a change to the code when you save the file. After a change to `theme.json`, or with a new file, run `dux-theme my-theme` again.
+To share a theme, send its folder without `state.json`, which is how you left it. `dux-theme --help` has the rest.
+
 ## Your own settings
 
 Monitors, keyboard and shortcuts go in `~/.config/niri/local.kdl`, which updates never touch.

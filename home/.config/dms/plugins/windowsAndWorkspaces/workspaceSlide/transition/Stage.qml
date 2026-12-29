@@ -14,6 +14,7 @@ PanelWindow {
 
     required property var modelData
     property string style
+    property url shader
     property var motion
     property real slowdown: 1
     property real strength: 1
@@ -241,7 +242,7 @@ PanelWindow {
         readonly property color accent: Theme.primary
 
         anchors.fill: parent
-        fragmentShader: Qt.resolvedUrl("shaders/" + root.style + ".frag.qsb")
+        fragmentShader: root.shader
         // At half the size and no more than 600 lines: nobody sees that while it moves, and it takes a quarter of the work.
         readonly property int lines: Math.max(1, Math.min(600, Math.round(root.modelData.height * (root.modelData.devicePixelRatio || 1) / 2)))
         layer.enabled: true

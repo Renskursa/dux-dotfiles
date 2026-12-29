@@ -1,6 +1,16 @@
 #!/bin/sh
-# Compiles the drawings after a change. Needs qt6-shadertools.
-cd "$(dirname "$0")" || exit
+# Compiles the drawings after a change, or with the folder of a theme its transition.frag. Needs qt6-shadertools.
+here=$(dirname "$(realpath "$0")")
+compile() {
+    PATH=$PATH:/usr/lib/qt6/bin:/usr/lib64/qt6/bin qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$2" "$1"
+}
+if [ -n "$1" ]; then
+    # Next to common.glsl, which it includes
+    both=$(mktemp -d) && trap 'rm -r "$both"' EXIT
+    cp "$here/common.glsl" "$1/transition.frag" "$both" && compile "$both/transition.frag" "$1/transition.frag.qsb"
+    exit
+fi
+cd "$here" || exit
 for f in *.frag; do
-    PATH=$PATH:/usr/lib/qt6/bin:/usr/lib64/qt6/bin qsb --glsl "100 es,120,150" --hlsl 50 --msl 12 -o "$f.qsb" "$f" || exit
+    compile "$f" "$f.qsb" || exit
 done

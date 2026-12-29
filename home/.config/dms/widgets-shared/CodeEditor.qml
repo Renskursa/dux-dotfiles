@@ -8,13 +8,15 @@ import "tools/Files.js" as Files
 import "samples.js" as Samples
 
 // Draw something with code of your own: pick what is saved or start a new one, change it, save it under a name. For a clock, for
-// what is in the air of a wallpaper, for a card or a widget of your own. What came with the dotfiles is a link and stays as it is.
+// what is in the air of a wallpaper, for a card or a widget of your own. What came with the dotfiles is a link and stays as it is; what
+// a theme brings is changed in the theme.
 Column {
     id: root
 
     property string kind: card ? "card" : "clock" // "wallpaper" or "widget"
     property string card: ""      // the plugin's id
     property string chosen: ""    // the name of the one in use
+    property string theme: ""     // that a widget came with
     property bool editing: true   // or only picking
     property string label: kind === "widget" ? "Widget" : "Your own code"
     property real room: 340       // how high the code may be
@@ -35,7 +37,7 @@ Column {
 
     // A look is a folder, with a file for each card that it draws.
     function file_(which: string): string {
-        return `${folder}/${which}${card ? "/" + card : ""}.qml`;
+        return kind === "clock" ? Themes.clock(which) : kind === "card" ? Themes.look(which, card) : kind === "widget" ? Themes.widget(theme, which) : `${folder}/${which}.qml`;
     }
 
     width: parent?.width ?? 0
@@ -61,7 +63,7 @@ Column {
         for (let i = 2; shipped.includes(free) || free !== name && saved.includes(free); i++)
             free = `${wished} ${i}`;
         // A look has other files that it needs, so all of it is copied.
-        folders.command = ["sh", "-c", '[ -z "$3" ] || [ -e "$2" ] || cp -rL "$1" "$2"; mkdir -p "$(dirname "$4")"', "sh", `${folder}/${name}`, `${folder}/${free}`, card && name && free !== name ? "copy" : "", file_(free)];
+        folders.command = ["sh", "-c", '[ -z "$3" ] || [ -e "$2" ] || cp -rL "$1" "$2"; mkdir -p "$(dirname "$4")"', "sh", name && file_(name).replace(/\/[^\/]*$/, ""), `${folder}/${free}`, card && name && free !== name ? "copy" : "", file_(free)];
         folders.name = free;
         saving = true;
         folders.running = true;
@@ -79,6 +81,7 @@ Column {
         name = title.text = folders.name;
         trial.draw(editor.text, file.path);
         problem = trial.problem;
+        Themes.changed(file.path);
         trial.draw("", "");
         done = problem === "";
         root.picked(name);
@@ -105,8 +108,9 @@ Column {
         stdout: StdioCollector {
             onStreamFinished: {
                 const found = text.split("\n").filter(Boolean).map(l => ({ link: l[0] === "l", name: l.slice(3).replace(/\.qml$/, "") }));
-                root.saved = found.map(f => f.name);
-                root.shipped = found.filter(f => f.link).map(f => f.name);
+                const themes = root.kind === "clock" ? Themes.having("look", "clock") : root.card ? Themes.having("look", root.card) : root.theme ? Themes.all[root.theme]?.widgets ?? [] : [];
+                root.saved = [...found.map(f => f.name), ...themes];
+                root.shipped = [...found.filter(f => f.link).map(f => f.name), ...themes.filter(t => Themes.all[root.theme || t]?.shipped)];
             }
         }
     }
@@ -128,7 +132,7 @@ Column {
         id: which
         width: parent.width
         text: root.label
-        description: root.editing ? root.folder.replace(Quickshell.env("HOME"), "~") : "Write or change it with Super+F10, C"
+        description: root.editing ? (file.path.startsWith(Themes.folder) ? file.path.replace(/\/[^\/]*$/, "") : root.folder).replace(Quickshell.env("HOME"), "~") : "Write or change it with Super+F10, C"
         options: root.kind !== "widget" ? [root.none, ...root.saved, ...(root.editing ? Object.keys(root.samples) : [])] : [...(root.editing ? Object.keys(root.samples) : []), ...root.saved]
         onValueChanged: value => {
             const fresh = !root.saved.includes(value) && value in root.samples;
@@ -211,7 +215,7 @@ Column {
             spacing: Theme.spacingS
             DButton { text: "Save"; iconName: "save"; onClicked: root.save() }
             DButton {
-                visible: root.name !== "" && root.saved.includes(root.name) && !root.shipped.includes(root.name)
+                visible: root.name !== "" && root.saved.includes(root.name) && !root.shipped.includes(root.name) && !file.path.startsWith(Themes.folder)
                 text: root.sure ? "Delete for good" : "Delete"
                 iconName: "delete"
                 variant: "tonal"

@@ -5,6 +5,8 @@
   dux-theme NAME            switches to one (Super+F10 shows them all)
   dux-theme --save TITLE    keeps the desktop as it is now
   dux-theme --remove NAME   deletes it; one that came with this goes back to how it was
+  dux-theme --new TITLE PICTURE   starts one with code of its own, from examples that work
+  dux-theme --build NAME    compiles its transition.frag after a change
 
 What you change while a theme is on stays with that theme. A desktop without a theme is kept as "Last desktop".
 Each theme is a folder in ~/.local/share/dux-themes: theme.json says how to make it, state.json how you left it.
@@ -12,11 +14,17 @@ Each theme is a folder in ~/.local/share/dux-themes: theme.json says how to make
 One that comes with a "style", and each one you save, also has its own bar, dock, corners, font and colours. All others
 share what you have set in Dux. In theme.json:  "style": {"fixedRadius": 2, "bar": {"noBackground": true}, "dock": {"autoHide": true}}
 and, for colours that are not from the wallpaper, colors.json next to it, which is a colour theme for Dux.
+
+It can bring code, for which you are asked once. Nothing of it needs to be named in theme.json, only where it goes ("layout"):
+  look/clock.qml, look/mediaCard.qml ...   the clock, the cards and, with loginCard.qml, the lock screen; next to them their pictures and fonts
+  widgets/NAME.qml                         a widget that is only there with this theme:  "layout": "scene --put NAME=0.7,0.1,0.2,0.2"
+  effect.glsl                              how windows open and close, see dux-effect --help
+  transition.frag                          how workspaces change:  "transition": {"title": "Ink", "about": "a blot", "damping": 1, "stiffness": 300}
 """
 import argparse, glob, hashlib, json, os, re, shlex, shutil, subprocess, sys, time
 sys.path.insert(0, os.path.realpath(__file__ + '/../../../.config/dms/plugins/ownCard'))
 sys.dont_write_bytecode = True
-from widgets import kind, renewed, there as drawable
+from widgets import brought, drawing, kind, renewed, there as drawable
 
 HOME = os.path.expanduser('~')
 THEMES = HOME + '/.local/share/dux-themes'
@@ -182,6 +190,7 @@ def use(name):
     """Prints all that Dux has to set for a theme: { settings, session }"""
     leave()
     theme, state = load(f'{THEMES}/{name}/theme.json'), load(f'{THEMES}/{name}/state.json')
+    settings = current_settings()
     if state:
         fitted(state)
     unlocked = state and not any(kind(i) == 'loginCard' for i in state['settings'].get(WIDGETS[1], []))  # kept before themes had a lock screen
@@ -196,10 +205,11 @@ def use(name):
         state = layout
         state['settings']['wallpaperFillMode'] = 'Fill'
         state['session'].update(WALLPAPER, wallpaperPath=wallpaper(name), isLightMode=theme['light'])
-        # Not about the wallpaper, and often on another screen: stays as it is.
-        state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if kind(i) != 'gamingCard']
+        # Not about the wallpaper, and often on another screen: stays where it is, in the look of the theme if there is one.
+        look = name if drawing(name, 'gamingCard') else ''
+        state['settings'][WIDGETS[0]] = [i for i in state['settings'][WIDGETS[0]] if kind(i) != 'gamingCard'] + [
+            {**i, 'config': {**i.get('config', {}), 'look': look}} for i in settings.get(WIDGETS[0]) or [] if kind(i) == 'gamingCard']
         state['session'][PLACES].pop('dw_gamingcard_1', None)
-    settings = current_settings()
     shared = load(SHARED) or style(settings)
     own = state.pop('style', None) or styled(name, shared)
     if own:
@@ -220,6 +230,9 @@ def use(name):
                 continue  # one that was deleted since, or of somebody else
             own = {k: v for k, v in there.get(i['id'], i).get('config', {}).items() if k not in LOOK}
             there[i['id']] = {**there.get(i['id'], i), 'enabled': i['enabled'], 'config': {**own, **{k: v for k, v in i['config'].items() if k in LOOK}}}
+        gone = [i['id'] for i in there.values() if brought(i) and all(i['id'] != n['id'] for n in state['settings'].get(key, []))]
+        for i in map(there.pop, gone):  # what another theme brought
+            state['session'][PLACES].pop(i['id'], None)
         for i in there.values():
             if 'displayPreferences' in i.get('config', {}):
                 i['config']['displayPreferences'] = renamed(i['config']['displayPreferences'])
@@ -267,7 +280,8 @@ def keep(text):
 def remove(name):
     effect('forget', name)
     transition('forget', name)
-    if not shipped(name):
+    if not shipped(name) or load(TRUSTED).get(f'{THEMES}/{name}', {}).get('mine'):
+        save(TRUSTED, {f: known for f, known in load(TRUSTED).items() if f != f'{THEMES}/{name}'})
         return shutil.rmtree(f'{THEMES}/{name}')
     if os.path.exists(f'{THEMES}/{name}/state.json'):
         os.unlink(f'{THEMES}/{name}/state.json')
@@ -285,12 +299,45 @@ def code(folder):
     return digest.hexdigest() if found else ''
 
 def trusted(folder):
-    """yes, no, or ask: for code that is new or has changed"""
+    """yes, no, or ask: for code that is new or has changed, but not for what you made yourself"""
     now, known = code(folder), load(TRUSTED).get(folder, {})
-    return 'yes' if not now else 'ask' if known.get('code') != now else 'yes' if known.get('run') else 'no'
+    return 'yes' if not now or known.get('mine') else 'ask' if known.get('code') != now else 'yes' if known.get('run') else 'no'
 
 def trust(run, *folders):
-    save(TRUSTED, {**load(TRUSTED), **{f: {'code': code(f), 'run': run} for f in folders if code(f)}})
+    known = load(TRUSTED)
+    save(TRUSTED, {**known, **{f: {'code': code(f), 'run': run} for f in folders if code(f) and not known.get(f, {}).get('mine')}})
+
+def brings(name):
+    """What a theme has besides its wallpaper, for Themes.qml"""
+    folder, own = f'{THEMES}/{name}', load(f'{THEMES}/{name}/theme.json').get('transition')
+    def found(kind):
+        return sorted(os.path.basename(p)[:-4] for p in glob.glob(f'{folder}/{kind}/*.qml'))
+    look, widgets = [f for f in found('look') if drawing(name, f).startswith(THEMES)], found('widgets')
+    drawn = isinstance(own, dict) and os.path.exists(folder + '/transition.frag.qsb')
+    return (look or widgets or drawn) and {'run': trusted(folder), 'shipped': not code(folder), 'look': look, 'widgets': widgets, 'transition': drawn and {
+        'title': own.get('title', title(name)), 'about': own.get('about', ''), 'motion': {'damping': own.get('damping', 1), 'stiffness': own.get('stiffness', 400)}}}
+
+def build(name):
+    subprocess.run([HOME + '/.config/dms/plugins/windowsAndWorkspaces/workspaceSlide/transition/shaders/build', f'{THEMES}/{name}'], check=True)
+
+def new(text, picture):
+    """A folder with an example of everything that a theme can bring"""
+    name = re.sub(r'\W+', '-', text.lower()).strip('-') or sys.exit('It needs a name')
+    folder = f'{THEMES}/{name}'
+    if os.path.exists(folder):
+        sys.exit(f'There is a theme {name} already')
+    shutil.copytree(os.path.realpath(__file__ + '/../../../.config/dms/widgets-shared/theme'), folder)
+    try:
+        if picture.lower().endswith(('.jpg', '.jpeg')):
+            shutil.copy(picture, folder + '/wallpaper.jpg')
+        else:
+            subprocess.run(['magick', picture + '[0]', '-quality', '95', folder + '/wallpaper.jpg'], check=True)
+    except (OSError, subprocess.CalledProcessError) as e:
+        shutil.rmtree(folder)
+        sys.exit(f'That picture does not work: {e}')
+    save(folder + '/theme.json', {**load(folder + '/theme.json'), 'title': text.strip()})
+    save(TRUSTED, {**load(TRUSTED), folder: {'mine': True}})
+    print(f'It is in {folder}. Look at it with: dux-theme {name}')
 
 def listed():
     now = current()
@@ -302,19 +349,27 @@ def main():
     a.add_argument('name', nargs='?')
     a.add_argument('--save', metavar='TITLE')
     a.add_argument('--remove', metavar='NAME')
+    a.add_argument('--new', nargs=2, metavar=('TITLE', 'PICTURE'))
+    a.add_argument('--build', metavar='NAME')
     # For the picker, which is what sets things in Dux.
-    for quiet in ('--use', '--used', '--list', '--fit'):
-        a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit') else {}))
+    for quiet in ('--use', '--used', '--list', '--fit', '--brings'):
+        a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit', '--brings') else {}))
     for folder in ('--code', '--allow', '--refuse'):
         a.add_argument(folder, metavar='FOLDER', help=argparse.SUPPRESS)
     a = a.parse_args()
     if not os.path.exists(TRUSTED):  # what was there before anybody asked
         trust(True, *glob.glob(THEMES + '/*'), *glob.glob(HOME + '/.local/share/dux-depth/*'))
-    for name in (a.name, a.remove, a.use, a.used):
+    for name in (a.name, a.remove, a.build, a.use, a.used):
         if name and name not in names():
             sys.exit(f"There is no theme {name}, only {', '.join(names())}")
     if a.code:
         print(trusted(a.code))
+    elif a.brings:
+        print(json.dumps({n: b for n in names() if (b := brings(n))}))
+    elif a.new:
+        new(*a.new)
+    elif a.build:
+        build(a.build)
     elif a.allow or a.refuse:
         trust(bool(a.allow), a.allow or a.refuse)
     elif a.save:

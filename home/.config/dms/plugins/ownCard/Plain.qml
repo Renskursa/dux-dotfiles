@@ -18,11 +18,11 @@ CardBase {
         id: own
         anchors.fill: parent
         card: root
-        path: root.widget && !root.widget.includes("/") && !root.problem ? `${Widgets.folder}/${root.widget}.qml` : ""
+        path: root.widget && !root.widget.includes("/") && !root.problem ? Themes.widget(pluginData.look ?? "", root.widget) : ""
     }
     Label {
         anchors.fill: parent
-        visible: !own.item
+        visible: !own.item && (text !== hint || !root.pluginData.look) // of a theme that may not run it
         horizontalAlignment: Text.AlignHCenter
         wrapMode: Text.Wrap
         elide: Text.ElideRight

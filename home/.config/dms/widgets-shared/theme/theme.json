@@ -1,0 +1,6 @@
+{
+ "title": "",
+ "light": false,
+ "layout": "scene --cards clock,media --at 0.06,0.1,0.4,0.36 --put media=0.06,0.62,0.22,0.16 --put Hello=0.06,0.82,0.22,0.08",
+ "transition": { "title": "Curtain", "about": "a curtain of the theme's colour", "damping": 1, "stiffness": 300 }
+}

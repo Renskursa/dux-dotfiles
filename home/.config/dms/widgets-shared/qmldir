@@ -1,5 +1,6 @@
 singleton Scene Scene.qml
 singleton Widgets Widgets.qml
+singleton Themes Themes.qml
 singleton Niri Niri.qml
 singleton Game Game.qml
 singleton BarItems BarItems.qml

@@ -6,7 +6,7 @@ import qs.Common
 import "../../widgets-shared"
 import "../../widgets-shared/tools/Files.js" as Files
 
-// Every widget on the desktop: ~/.config/dms/widgets/<widget>.qml, named by its setting "widget". Code that starts with CardBase or
+// Every widget on the desktop: ~/.config/dms/widgets/<widget>.qml, named by its setting "widget", or one that a theme brings. Code that starts with CardBase or
 // DesktopPluginComponent is a whole card and gets all that Dux gives a plugin; anything else is put on a plain one (Plain.qml).
 Item {
     id: root
@@ -42,7 +42,7 @@ Item {
 
     FileView {
         id: file
-        path: root.widget && !root.widget.includes("/") ? `${Widgets.folder}/${root.widget}.qml` : ""
+        path: root.widget && !root.widget.includes("/") ? Themes.widget(root.instanceData.config.look ?? "", root.widget) : ""
         printErrors: false
         blockLoading: true
         watchChanges: true

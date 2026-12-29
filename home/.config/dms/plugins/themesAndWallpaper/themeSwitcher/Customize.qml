@@ -160,7 +160,7 @@ PanelWindow {
     FileView {
         id: code
         property var parts: []
-        path: Quickshell.env("HOME") + "/.config/dms/" + (root.coded ? "clocks/" : "plugins/ownCard/clockCard/faces/") + root.face + ".qml"
+        path: root.coded ? Themes.clock(root.face) : `${Themes.config}plugins/ownCard/clockCard/faces/${root.face}.qml`
         printErrors: false
         onPathChanged: parts = []
         onLoaded: parts = text().split("\n").map(line => /^\/\/ part (\w+): (.+)$/.exec(line)).filter(Boolean).map(m => ({ id: m[1], text: m[2] }))
@@ -409,6 +409,7 @@ PanelWindow {
                 kind: root.code_?.kind ?? "clock"
                 card: root.code_?.card ?? ""
                 chosen: root.code_?.chosen ?? ""
+                theme: SettingsData.getDesktopWidgetInstance(root.entry_?.id ?? "")?.config?.look ?? ""
                 room: writing.height - 170
                 onPicked: name => root.pick(name)
             }

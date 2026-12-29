@@ -44,7 +44,7 @@ Item {
     // === Motion ===
     readonly property bool moving: setting("motion", true)
     readonly property real pace: Math.max(0.25, setting("speed", 100) / 100)
-    readonly property var motion: moving ? Styles.faster(Styles.styles[style].motion, pace) : Styles.read(calm.content || theirs.content)
+    readonly property var motion: moving ? Styles.faster(choice.look.motion, pace) : Styles.read(calm.content || theirs.content)
     readonly property real slowdown: Number(/slowdown ([\d.]+)/.exec(theirs.content)?.[1] ?? 1) || 1
     readonly property string wanted: "// Written by Dux's plugin \"Workspace transitions\".\n"
         + (moving ? `animations {\n    workspace-switch {\n        ${Styles.kdl(motion)}\n    }\n}\n` : "")
@@ -120,6 +120,7 @@ Item {
         model: Niri.gapLayers ? Quickshell.screens : []
         Stage {
             style: root.style
+            shader: choice.shader
             motion: root.motion
             slowdown: root.slowdown
             strength: root.strength
@@ -151,6 +152,7 @@ Item {
         Stage {
             preview: true
             style: root.style
+            shader: choice.shader
             motion: root.motion
             slowdown: root.slowdown
             strength: root.strength
@@ -181,9 +183,9 @@ Item {
     }
     readonly property string answer: Niri.gapLayers ? style : style + ", but nothing is drawn: this niri lacks the patch. Choose Workspace transitions in install.sh, then log out and in"
     function known(name: string): bool {
-        return name === "auto" || name in Styles.styles;
+        return name === "auto" || name in choice.styles;
     }
-    readonly property string names: Object.entries(Styles.styles).map(([name, s]) => `${name === style ? "*" : " "} ${name.padEnd(10)} ${s.about}`).join("\n")
+    readonly property string names: Object.entries(choice.styles).map(([name, s]) => `${name === style ? "*" : " "} ${name.padEnd(10)} ${s.about}`).join("\n")
 
     IpcHandler {
         target: "transition"

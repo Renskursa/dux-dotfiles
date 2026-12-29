@@ -5,7 +5,7 @@ import qs.Common
 import qs.DCommon.Widgets
 import "../../../widgets-shared"
 
-// Asks whether a theme that somebody else made may run its code. Until then its wallpaper is a still picture.
+// Asks whether a theme that somebody else made may run its code. Until then its wallpaper is a still picture, and its cards are as usual.
 PanelWindow {
     id: root
 
@@ -33,19 +33,19 @@ PanelWindow {
             width: parent.width - 64
             spacing: 16
             Label {
-                text: "This wallpaper comes with code"
+                text: "This theme comes with code"
                 font.pixelSize: Theme.fontSizeXLarge * 1.4
                 font.weight: Font.Bold
             }
             Label {
                 width: parent.width
                 wrapMode: Text.Wrap
-                text: "The code makes the picture move, but it can also do anything that you can on this computer: read your files, delete them, use the internet. Only let it run if you trust who made it.\n\nIt is in " + root.folder.replace(Quickshell.env("HOME"), "~")
+                text: "The code makes the picture move or draws the clock and cards, but it can also do anything that you can on this computer: read your files, delete them, use the internet. Only let it run if you trust who made it.\n\nIt is in " + root.folder.replace(Quickshell.env("HOME"), "~")
                 color: Theme.surfaceVariantText
             }
             Row {
                 spacing: 8
-                DButton { text: "Keep the still picture"; onClicked: root.daemon.allow(root.folder, false) }
+                DButton { text: "Do without it"; onClicked: root.daemon.allow(root.folder, false) }
                 DButton { text: "Let it run"; variant: "text"; onClicked: root.daemon.allow(root.folder, true) }
             }
         }

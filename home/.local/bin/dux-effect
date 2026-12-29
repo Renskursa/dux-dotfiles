@@ -21,8 +21,10 @@ custom shader functions open_color and close_color, after three lines that say w
   // close: 200 linear
 
 The word ACCENT becomes the theme's accent colour as three numbers: vec3(ACCENT).
+
+A theme can bring its own: effect.glsl in its folder. It has the name of the theme.
 """
-import json, os, re, subprocess, sys, time
+import glob, json, os, re, subprocess, sys, time
 
 HOME = os.path.expanduser('~')
 CONFIG = os.environ.get('XDG_CONFIG_HOME') or HOME + '/.config'
@@ -35,9 +37,6 @@ RENDERED = CONFIG + '/niri/window-effects.kdl'
 TEMPLATE = CONFIG + '/niri/window-effect.tpl'  # what Dux fills in, see the plugin's matugen.toml
 PLUGIN, WHOLE = 'windowEffects', 'windowsAndWorkspaces'  # which it is a part of
 ACCENT = ', '.join('{{colors.primary.default.%s}}.0 / 255.0' % part for part in ('red', 'green', 'blue'))
-
-effects = sorted(name[:-5] for name in os.listdir(FOLDER) if name.endswith('.glsl'))
-
 
 def read(path):
     try:
@@ -52,6 +51,11 @@ def load(path):
         return json.loads(read(path))
     except ValueError:
         return {}
+
+
+# { name: file }. niri's settings have the shader between r#" and "#, so one with the latter in it could say more than how windows look.
+files = {os.path.basename(p)[:-5]: p for p in glob.glob(FOLDER + '/*.glsl')} | {p.split('/')[-2]: p for p in glob.glob(THEMES + '/*/effect.glsl')}
+effects = sorted(name for name, path in files.items() if '"#' not in read(path))
 
 
 def save(path, text):
@@ -78,7 +82,7 @@ def theme():
 
 
 def about(of):
-    return load(f'{THEMES}/{of}/theme.json') if of else {}
+    return {'effect': of} | load(f'{THEMES}/{of}/theme.json') if files.get(of, '').startswith(THEMES) else load(f'{THEMES}/{of}/theme.json') if of else {}
 
 
 def enabled():
@@ -121,7 +125,7 @@ def forget(of):
 def compose(of=None):
     """Writes a theme's effect as a template for Dux. Returns whether it changed."""
     name = chosen(of)
-    shader = read(f'{FOLDER}/{name}.glsl').replace('ACCENT', ACCENT).rstrip()
+    shader = read(files[name]).replace('ACCENT', ACCENT).rstrip()
     blocks = ''
     for kind in ('open', 'close'):
         said = re.search(rf'^// {kind}: (\d+) ([a-z-]+)$', shader, re.M)
@@ -148,7 +152,7 @@ def switch(how):
 def show():
     now = chosen() if enabled() else 'off'
     for name in effects + ['off']:
-        what = read(f'{FOLDER}/{name}.glsl').split('\n', 1)[0].split(': ', 1)[-1] if name != 'off' else 'none of these'
+        what = read(files[name]).split('\n', 1)[0].split(': ', 1)[-1] if name != 'off' else 'none of these'
         print(f"{'*' if name == now else ' '} {name:12} {what}")
     title = about(theme()).get('title')
     if title:

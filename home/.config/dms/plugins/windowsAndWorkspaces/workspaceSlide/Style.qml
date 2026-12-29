@@ -5,7 +5,6 @@ import qs.Widgets
 import qs.Modules.Plugins
 import "../../../widgets-shared"
 import "transition"
-import "transition/styles.js" as Styles
 
 // How workspaces change, for the theme that is on or for all of them. In Customize, or where that is not there in the settings.
 PluginSettings {
@@ -23,15 +22,15 @@ PluginSettings {
         spacing: Theme.spacingS
 
         DDropdown {
-            readonly property string itself: root.everywhere ? "Each theme its own" : "Its own: " + Styles.styles[choice.usual].title
+            readonly property string itself: root.everywhere ? "Each theme its own" : "Its own: " + choice.styles[choice.usual].title
             readonly property string picked: root.everywhere ? choice.chosen["*"] ?? "" : choice.picked
             width: parent.width
             text: "Transition"
-            description: Styles.styles[picked || (root.everywhere ? "" : choice.usual)]?.about ?? ""
-            currentValue: Styles.styles[picked]?.title ?? itself
-            options: [itself, ...Object.values(Styles.styles).map(s => s.title)]
+            description: choice.styles[picked || (root.everywhere ? "" : choice.usual)]?.about ?? ""
+            currentValue: choice.styles[picked]?.title ?? itself
+            options: [itself, ...Object.values(choice.styles).map(s => s.title)]
             onValueChanged: title => {
-                const name = Object.keys(Styles.styles).find(n => Styles.styles[n].title === title) ?? "auto";
+                const name = Object.keys(choice.styles).find(n => choice.styles[n].title === title) ?? "auto";
                 choice.chosen = !root.everywhere ? choice.having(choice.theme, name) : name === "auto" ? {} : { "*": name };
                 root.saveValue("chosen", choice.chosen);
             }

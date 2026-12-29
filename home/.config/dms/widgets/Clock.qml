@@ -120,7 +120,7 @@ DesktopPluginComponent {
     // Your own code; read again whenever its file changes.
     FileView {
         readonly property string name: root.pluginData.face === "custom" ? root.pluginData.code ?? "" : ""
-        path: name ? Quickshell.env("HOME") + "/.config/dms/clocks/" + name + ".qml" : ""
+        path: name ? Themes.clock(name) : ""
         printErrors: false
         watchChanges: true
         onFileChanged: reload()

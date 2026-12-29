@@ -1,21 +1,28 @@
 import QtQuick
 import Quickshell
 import Quickshell.Io
+import "../../../../widgets-shared"
+import "../../../../widgets-shared/tools/Files.js" as Files
 import "styles.js" as Styles
 
-// Which transition the theme that is on has: the one you chose for it, or for every theme, or its own.
+// The transitions there are, and which one the theme that is on has: the one you chose for it, or for every theme, or its own.
 Item {
     id: root
 
     property var chosen: ({}) // { theme: name, "*": name }
     property string theme: ""
     property string title: ""
-    property string own: ""   // what the theme names: "transition" in its theme.json, or else its window effect
+    property string own: ""   // what the theme names: "transition" in its theme.json, or else its window effect. One that it brings goes first
     property bool ready: false
 
-    readonly property string picked: [chosen?.[theme || "none"], chosen?.["*"]].find(name => name in Styles.styles) ?? ""
-    readonly property string usual: own in Styles.styles ? own : "dissolve"
+    // By name, as in styles.js; those of themes with their shader
+    readonly property var styles: Object.assign({}, Styles.styles, Themes.transitions)
+    readonly property string picked: [chosen?.[theme || "none"], chosen?.["*"]].find(name => name in styles) ?? ""
+    readonly property string usual: theme in Themes.transitions ? theme : own in styles ? own : "dissolve"
     readonly property string style: picked || usual
+    // How that moves and is drawn. While the list changes, it may be one that has just gone.
+    readonly property var look: styles[style] ?? styles.dissolve
+    readonly property url shader: look.shader ? Files.url(look.shader) : Qt.resolvedUrl("shaders/" + (style in Styles.styles ? style : "dissolve") + ".frag.qsb")
 
     // A desktop without a theme has a place of its own.
     function having(theme: string, name: string): var {
@@ -60,7 +67,7 @@ Item {
     }
     function take(about: var): void {
         title = about.title ?? "";
-        own = about.transition ?? about.effect ?? "";
+        own = [about.transition, about.effect].find(name => typeof name === "string") ?? "";
         ready = true;
     }
 }

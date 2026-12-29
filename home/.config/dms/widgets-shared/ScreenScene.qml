@@ -57,18 +57,19 @@ Item {
 
     // Whether the code that a wallpaper brings may run: "yes", "no" or "ask", which the theme picker then does (Question.qml).
     property string trust: ""
-    onInfoChanged: {
+    onInfoChanged: asks()
+    function asks(): void {
         trust = "";
         asked.running = false;
-        asked.running = active && !!info?.own;
+        asked.command = [Quickshell.env("HOME") + "/.local/bin/dux-theme", "--code", folder]; // not bound, as that may still be the last one here
+        asked.running = !lockScreen && folder !== "";
     }
     Process {
         id: asked
-        command: [Quickshell.env("HOME") + "/.local/bin/dux-theme", "--code", root.folder]
-        stdout: StdioCollector { onStreamFinished: if (root.info?.own) root.trust = text.trim() }
+        stdout: StdioCollector { onStreamFinished: root.trust = text.trim() }
     }
 
-    onFolderChanged: info = null
+    onFolderChanged: info ? info = null : asks()
     FileView {
         id: scene
         path: root.folder ? root.folder + "/scene.json" : ""
@@ -85,6 +86,8 @@ Item {
         target: Scene
         function onMade() {
             scene.reload();
+            if (!root.info)
+                root.asks();
         }
     }
 
