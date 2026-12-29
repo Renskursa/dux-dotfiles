@@ -110,8 +110,7 @@ def strong(colour):
 
 
 def pack(colours):
-    # LEDs are linear, a screen is not.
-    return struct.pack('<H', len(colours)) + b''.join(bytes([*(round(255 * c ** 2.2) for c in colour), 0]) for colour in colours)
+    return struct.pack('<H', len(colours)) + b''.join(bytes([*(round(255 * c) for c in colour), 0]) for colour in colours)
 
 
 def sized(data):
@@ -239,14 +238,15 @@ class Lights:
         self.go(False)
 
     # === The colours ===
-    def colours(self):
-        # Brightness as the eye sees it
-        return [[c * self.want['brightness'] / 100 for c in strong(colour)] for colour in self.want['colours']]
+    def colours(self, gamma=2.2):
+        # Brightness as the eye sees it. Only that is corrected for LEDs: done to each of red, green and blue, pink turns red.
+        light = (self.want['brightness'] / 100) ** gamma
+        return [[c * light for c in strong(colour)] for colour in self.want['colours']]
 
     def set_keyboard(self):
         """The keyboard to its wanted colour"""
         if self.keyboard and self.want['colours']:
-            self.keyboard.set(None if self.keyboard.id in self.want['off'] else self.colours()[0], self.want['smooth'])
+            self.keyboard.set(None if self.keyboard.id in self.want['off'] else self.colours(1)[0], self.want['smooth'])  # it corrects by itself
 
     def go(self, smooth):
         """The lights of OpenRGB to the wanted colours. Those that glide take a while, the others change at once."""
