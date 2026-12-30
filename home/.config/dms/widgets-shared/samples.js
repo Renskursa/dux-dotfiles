@@ -55,7 +55,7 @@ var cards = {
     discordCard: ["card.messages, card.channel, card.hasChannel, card.covered, card.openDiscord()", 'card.hasChannel ? card.messages.length + " messages" : "No channel"'],
     gamesCard: ["card.games, card.game (the last one), card.start(game), card.when(game), card.played(game)", 'card.game?.name ?? "No games"'],
     aiCard: ["card.list (each has name, tool, text, kind), card.working, card.needing", 'card.working + " at work, " + card.needing + " waiting"'],
-    serversCard: ["card.servers, card.hosts, card.copy(server)", '(card.servers ?? []).length + " servers"'],
+    serversCard: ["card.servers (each has name, icon, address, up, online, names), card.title, card.hint, card.status(server, hovered), card.press(server)", '(card.servers ?? []).length + " servers"'],
     gamingCard: ["card.game, card.gpu (temp, load, used, total, watts), card.minutes", 'card.game?.name ?? "No game"']
 };
 function card(id) {

@@ -1,0 +1,8 @@
+{
+  "title": "Terraria",
+  "icon": "forest",
+  "port": 7777,
+  "ask": "tcp",
+  "joined": "^(?P<name>[^:<>]{1,24}) has joined\\.$",
+  "left": "^(?P<name>[^:<>]{1,24}) has left\\.$"
+}

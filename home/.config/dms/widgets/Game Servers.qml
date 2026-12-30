@@ -5,8 +5,10 @@ import Quickshell
 import Quickshell.Io
 import qs.Common
 import "../widgets-shared"
+import "../plugins/ownCard/serversCard"
+import "../plugins/ownCard/serversCard/Servers.js" as Servers
 
-// Game servers: up or down, and who is on. A click copies the address.
+// Game servers: up or down, and who is on. Which ones, and what else it shows, is in its settings.
 // widget: serversCard
 CardBase {
     id: root
@@ -14,37 +16,88 @@ CardBase {
     property real defaultWidth: 240
     property real defaultHeight: 190
     minWidth: 180
-    minHeight: 110
+    minHeight: 60
 
-    readonly property string wanted: pluginData.servers ?? ""
-    onWantedChanged: ask.running = true
-    property var servers: null
+    // Its settings
+    readonly property string wanted: JSON.stringify(Servers.read(pluginData.servers).filter(s => s.address && !s.hidden))
+    readonly property string under: pluginData.under ?? "players"
+    readonly property string click: pluginData.click ?? "copy"
+    readonly property bool clicks: click !== "nothing"
+    readonly property bool titled: pluginData.showTitle ?? true
+    readonly property bool empty: wanted === "[]"
+    onWantedChanged: refresh()
+
+    // What it knows, also for looks of your own. null until they have answered.
+    property var answers: null
+    readonly property var servers: {
+        const there = answers?.filter(s => s.up || !(pluginData.hideDown ?? false)) ?? null;
+        return pluginData.order === "busy" ? there?.sort((a, b) => b.online - a.online || (b.up === true) - (a.up === true)) ?? null : there;
+    }
     readonly property var hosts: [...new Set((servers ?? []).map(s => s.address.split(":")[0]))]
-    readonly property int disk: Math.max(0, ...(servers ?? []).map(s => s.disk ?? 0))
+    readonly property int disk: pluginData.showDisk ?? true ? Math.max(0, ...(answers ?? []).map(s => s.disk ?? 0)) : 0
+    readonly property string title: pluginData.title || (hosts.length === 1 ? hosts[0].split(".")[0] : "Servers")
+    readonly property string hint: empty ? "Right click the desktop, edit the widgets and add your servers in this one's settings." : servers?.length === 0 ? "None of them is up" : ""
     property string copied: ""
+
+    // The line under a server's name
+    function status(server: var, hovered: bool): string {
+        if (copied === server.name)
+            return "Address copied";
+        if (under === "nothing")
+            return "";
+        if (hovered || under === "address")
+            return server.address;
+        if (!server.up)
+            return server.up === null ? "Not reachable" : "Down";
+        if (server.online === 0)
+            return "Nobody on";
+        return server.names.length > 0 ? server.names.join(", ") : server.online + " playing";
+    }
+    function press(server: var): void {
+        if (click === "open" && server.link)
+            Quickshell.execDetached(["systemd-run", "--user", "--scope", "--collect", "--quiet", "xdg-open", server.link]);
+        else if (clicks)
+            copy(server);
+    }
     function copy(server: var): void {
         Quickshell.execDetached(["wl-copy", "--", server.address]);
         copied = server.name;
         copiedTimer.restart();
     }
+    function refresh(): void {
+        if (empty)
+            answers = null;
+        else if (ask.running)
+            ask.again = ask.asked !== wanted;
+        else
+            ask.running = true;
+    }
 
     Process {
         id: ask
+        property string asked: ""
+        property bool again: false // the settings changed meanwhile
+        onStarted: asked = root.wanted
+        onExited: {
+            if (again)
+                Qt.callLater(root.refresh);
+            again = false;
+        }
         command: ["python3", "-I", Quickshell.env("HOME") + "/.config/dms/plugins/ownCard/serversCard/servers.py", root.wanted]
         stdout: StdioCollector {
             onStreamFinished: {
                 try {
-                    root.servers = JSON.parse(text);
+                    root.answers = JSON.parse(text);
                 } catch (e) {}
             }
         }
     }
     Timer {
-        interval: 90000
+        interval: 1000 * Math.max(10, Number(root.pluginData.every ?? 90))
         repeat: true
         triggeredOnStart: true
         running: !root.unseen
-        onTriggered: ask.running = true
+        onTriggered: root.refresh()
     }
     Timer {
         id: copiedTimer
@@ -55,16 +108,18 @@ CardBase {
     CardTitle {
         id: title
         width: parent.width
-        icon: "dns"
-        text: root.hosts.length === 1 ? root.hosts[0].split(".")[0] : "Servers"
+        height: root.titled ? implicitHeight : 0
+        visible: root.titled
+        icon: root.pluginData.icon || "dns"
+        text: root.title
         color: root.glass.accent
         note: root.servers?.length && !root.servers.some(s => s.up) ? "offline" : root.disk >= 90 ? "disk " + root.disk + "% full" : ""
     }
 
     Label {
-        anchors { top: title.bottom; topMargin: Theme.spacingS; left: parent.left; right: parent.right }
-        visible: root.wanted === ""
-        text: "Right click the desktop, edit the widgets and write your servers in this one's settings."
+        anchors { top: rows.top; left: parent.left; right: parent.right }
+        visible: text !== ""
+        text: root.hint
         color: Theme.surfaceTextMedium
         font.pixelSize: Theme.fontSizeSmall
         wrapMode: Text.Wrap
@@ -73,85 +128,20 @@ CardBase {
     Column {
         id: rows
         // Lower rows for many servers, and only as many as there is room for.
-        readonly property real room: root.height - 2 * root.padding - title.height - Theme.spacingS
+        readonly property real room: root.height - 2 * root.padding - y
         readonly property int count: Math.min(root.servers?.length ?? 0, Math.max(1, Math.floor((room + spacing) / (22 + spacing))))
         readonly property real each: Math.min(54, (room + spacing) / Math.max(1, count) - spacing)
-        anchors { top: title.bottom; topMargin: Theme.spacingS; left: parent.left; right: parent.right }
+        anchors { top: title.bottom; topMargin: root.titled ? Theme.spacingS : 0; left: parent.left; right: parent.right }
         spacing: 2
 
         Repeater {
             model: (root.servers ?? []).slice(0, rows.count)
-
-            Rectangle {
-                id: row
+            ServerRow {
                 required property var modelData
-                readonly property bool up: modelData.up === true
-                width: parent.width
+                card: root
+                server: modelData
+                width: rows.width
                 height: rows.each
-                readonly property bool roomy: height >= 42 // for a second line
-                radius: Theme.cornerRadiusM
-                color: area.containsMouse ? Theme.surfaceHover : "transparent"
-
-                Rectangle {
-                    id: badge
-                    width: Math.min(34, row.height - 2)
-                    height: width
-                    radius: width / 2
-                    x: 2
-                    anchors.verticalCenter: parent.verticalCenter
-                    color: row.modelData.online > 0 ? root.glass.accent : Theme.withAlpha(root.glass.accent, row.up ? 0.18 : 0.08)
-                    Icon {
-                        anchors.centerIn: parent
-                        name: row.modelData.icon
-                        size: Math.round(badge.width * 0.59)
-                        color: row.modelData.online > 0 ? root.glass.readableOn(root.glass.accent) : Theme.withAlpha(root.glass.accent, row.up ? 1 : 0.5)
-                    }
-                    Rectangle {
-                        anchors { right: parent.right; bottom: parent.bottom }
-                        width: Math.round(badge.width * 0.3)
-                        height: width
-                        radius: width / 2
-                        color: row.up ? Theme.success : row.modelData.up === false ? Theme.error : Theme.surfaceTextMedium
-                    }
-                }
-                Label {
-                    id: name
-                    anchors { left: badge.right; leftMargin: Theme.spacingS; right: parent.right; top: parent.top; topMargin: row.roomy ? (row.height - 36) / 2 : (row.height - height) / 2 }
-                    text: row.modelData.name
-                    color: Theme.surfaceText
-                    font.pixelSize: Theme.fontSizeMedium
-                    font.weight: Font.Medium
-                    elide: Text.ElideRight
-                }
-                Label {
-                    anchors { left: name.left; right: parent.right; rightMargin: 4; top: name.bottom }
-                    visible: row.roomy
-                    textFormat: Text.PlainText
-                    text: {
-                        const s = row.modelData;
-                        if (root.copied === s.name)
-                            return "Address copied";
-                        if (area.containsMouse)
-                            return s.address;
-                        if (s.up === null)
-                            return "Not reachable";
-                        if (!s.up)
-                            return "Down";
-                        if (s.online === 0)
-                            return "Nobody on";
-                        return s.names.length > 0 ? s.names.join(", ") : s.online + " playing";
-                    }
-                    color: row.modelData.online > 0 ? root.glass.accent : Theme.surfaceTextMedium
-                    font.pixelSize: Theme.fontSizeSmall
-                    elide: Text.ElideRight
-                }
-                MouseArea {
-                    id: area
-                    anchors.fill: parent
-                    hoverEnabled: true
-                    cursorShape: Qt.PointingHandCursor
-                    onClicked: root.copy(row.modelData)
-                }
             }
         }
     }

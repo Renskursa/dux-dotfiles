@@ -1,0 +1,8 @@
+{
+  "title": "Hytale",
+  "icon": "castle",
+  "port": 5520,
+  "ask": "login",
+  "joined": "Adding player '(?P<name>[^' ]{1,24})'? \\(",
+  "left": "Removing player '(?P<name>[^' ]{1,24})'? \\("
+}
