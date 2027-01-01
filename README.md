@@ -45,8 +45,11 @@ Super+F10 opens the themes. Choose with the arrow keys or the mouse, Enter switc
 Customize, for how things look: light, depth, each kind of weather, how workspaces change and the parts of the clock. What you change
 there is for this theme or for all themes, as you choose at the top.
 
-At the bottom of Customize you can write code of your own (QML), for what flies over the wallpaper, for the clock and for each card. It starts with an
-example that works, shows on the desktop when you save it, and says on which line a mistake is.
+"Logic and code" in Customize opens the workshop: all files of the theme on the left, the open one on the right. New ones start from an example
+that works. They show on the desktop when you save, and a mistake is shown with its line.
+
+Logic is what a widget does when something happens, such as covering its text when the song changes. Put it together from blocks (when, only if, do);
+"Code" shows the QML they make, to go on by hand. Under "Theme settings" you set how things move and add settings of your own, for blocks and code to use.
 
 "New widget" makes one of your own from an example: text, a picture, a countdown, the load of the computer, what a command says, or a button.
 It is then in the same list, to change, switch off, move or delete.
@@ -81,6 +84,7 @@ In Dux's settings under Plugins you choose what is on. Besides "Desktop widgets"
 | `dms ipc call scene set weather off` | for every wallpaper; also `light`, `depth`, `motion`, `rain`, `snow`, `fog`, `lightning`, `dust`, `clouds` |
 | `dms ipc call scene fps 24` | frames per second of the moving wallpaper; also `window 12` when windows leave part of it in sight, and `mouse 30` when it follows the pointer |
 | `dms ipc call scene preview snow` | try a kind of weather; `all` shows every one, `off` stops |
+| `dms ipc call themes workshop` | opens the workshop |
 | `dux-depth --flat` | keep the cards in front with this wallpaper |
 | `dux-check --print` | see whether a Dux update broke a card |
 
@@ -138,6 +142,8 @@ A theme is one folder, and everything in it is only there while that theme is on
 | `colors.json` | colours that are not taken from the picture |
 | `look/clock.qml`, `look/mediaCard.qml` and so on | how the clock and each card look; `look/loginCard.qml` is the lock screen. Their pictures and fonts go next to them |
 | `widgets/NAME.qml` | a widget of its own, placed with `--put NAME=left,top,width,height` in `layout` |
+| `logic/NAME.qml` | what widgets do when something happens; those in `~/.config/dms/logic` are for every theme |
+| `options.json` | its own settings in Customize; code reads one with `Themes.option("id", 1)` |
 | `effect.glsl` | how windows open and close |
 | `transition.frag` | how workspaces change; `dux-theme --build my-theme` compiles it |
 

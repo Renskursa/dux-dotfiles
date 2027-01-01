@@ -24,3 +24,9 @@ singleton Place Place.qml
 Living Living.qml
 Own Own.qml
 Specks Specks.qml
+Move Move.qml
+Redacted Redacted.qml
+Act Act.qml
+Rule Rule.qml
+Logic Logic.qml
+CodeArea CodeArea.qml

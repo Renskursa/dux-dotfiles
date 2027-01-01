@@ -9,6 +9,7 @@ import "../../../widgets-shared"
 //   dms ipc call themes toggle          (Super+F10)
 //   dms ipc call themes use fox
 //   dms ipc call themes customize      a panel for the one in use
+//   dms ipc call themes workshop       its files and logic
 Item {
     id: root
 
@@ -33,6 +34,13 @@ Item {
         }
         function use(name: string): string {
             return root.use(name) ? name : "busy";
+        }
+        function workshop(): string {
+            return root.run(["--list"], text => {
+                root.themes = JSON.parse(text);
+                root.crafting = true;
+                root.customize(root.current);
+            }) ? "open" : "busy";
         }
         function customize(): string {
             return root.run(["--list"], text => {
@@ -83,7 +91,9 @@ Item {
 
     // === Customizing the theme in use ===
     property bool tuning: false
+    property var drafts: ({})   // of the workshop: { theme: { file: what is typed } }
     property bool opening: false
+    property bool crafting: false // begins in the workshop
     property var stage: null    // the screen that it is about
     property var back: null     // the workspaces that were in sight
     function customize(name: string): void {

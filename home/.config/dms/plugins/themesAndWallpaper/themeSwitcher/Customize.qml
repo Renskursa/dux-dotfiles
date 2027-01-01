@@ -7,6 +7,7 @@ import qs.DCommon.Widgets
 import qs.Services
 import "../../../widgets-shared"
 import "../../../widgets-shared/samples.js" as Samples
+import "../../../widgets-shared/logic.js" as Blocks
 
 // How things look: the effects of the wallpaper, the weather in it, how workspaces change and the parts of the clock, for the
 // theme in use or for all of them, code of your own and widgets of your own. What is on and where is in the settings of the plugins, everything else in Dux's own.
@@ -90,6 +91,29 @@ PanelWindow {
         lift(layers[index], after === undefined ? next + (up ? 1 : -1) : whole !== next ? whole : middle);
     }
 
+    // === The workshop: all files of the theme ===
+    property bool shop: false
+    Connections { target: root.daemon; function onCraftingChanged() { root.craft() } }
+    Component.onCompleted: craft()
+    function craft(): void {
+        if (!daemon.crafting)
+            return;
+        shop = true;
+        daemon.crafting = false;
+    }
+    property string shopFile: ""
+    function visit(file: string): void {
+        shopFile = file;
+        shop = true;
+    }
+    readonly property var rules: Themes.all[everywhere ? "" : Themes.current]?.logic ?? []
+    // A new look or widget of the theme: whoever it is for has it from now on.
+    function wear(path: string): void {
+        const kind = /^look\/(clock|\w+Card)\.qml$/.exec(path)?.[1];
+        if (kind && !everywhere)
+            SettingsData.desktopWidgetInstances.filter(i => Widgets.of(i) === (kind === "clock" ? "clockCard" : kind)).forEach(i => SettingsData.updateDesktopWidgetInstanceConfig(i.id, kind === "clock" ? { face: "custom", code: Themes.current } : { look: Themes.current }));
+    }
+
     property string written: "" // the one being changed: its kind and id
     readonly property var entry_: written === "widget" ? { text: "New widget", kind: "widget", card: "", id: "", chosen: "" } : [...drawn, ...widgets].find(d => d.kind + d.id === written) ?? null
     // A card has code for how it looks, and all that it is made of.
@@ -107,7 +131,7 @@ PanelWindow {
         if (code_.kind === "wallpaper")
             daemon.draw(everywhere ? "" : scene.wallpaper, name);
         else if (code_.kind === "widget" && !code_.id)
-            name && create(name);
+            name && create(name, "");
         else if (code_.kind === "widget" && !name && entry_.card) // what it was a copy of
             widgets.filter(w => w.chosen === code_.chosen).forEach(w => use(w.id, Widgets.kinds[entry_.card].name));
         else if (code_.kind === "widget" && !name) // its code is gone
@@ -121,15 +145,16 @@ PanelWindow {
     function use(id: string, widget: string): void {
         SettingsData.updateDesktopWidgetInstance(id, { name: widget, config: Object.assign({}, SettingsData.getDesktopWidgetInstance(id).config, { widget: widget }) });
     }
-    function create(name: string): void {
+    function create(name: string, look: string): void { // look: the theme that brings it
         const kind = Widgets.kind(name);
         if (kind && !SettingsData.getPluginSetting(kind, "enabled", true))
             daemon.pluginService.savePluginData(kind, "enabled", true);
         if (!daemon.pluginService.loadedPlugins?.ownCard)
             daemon.pluginService.enablePlugin("ownCard");
-        const it = SettingsData.createDesktopWidgetInstance("ownCard", name, { widget: name, displayPreferences: [{ name: screen.name, model: screen.model }] });
+        const it = SettingsData.createDesktopWidgetInstance("ownCard", name, Object.assign({ widget: name, displayPreferences: [{ name: screen.name, model: screen.model }] }, look ? { look: look } : {}));
         SessionData.updateDesktopWidgetInstancePosition(it.id, SettingsData.getScreenDisplayName(screen), Object.assign({ anchorX: undefined, anchorY: undefined }, free(...(Widgets.kinds[kind]?.size ?? [320, 200])))); // not from the middle, where Dux puts it
-        written = "widget" + it.id;
+        if (!shop)
+            written = "widget" + it.id;
     }
     // Where there is room between the other widgets and next to this panel, or else in the middle
     function free(w: int, h: int): var {
@@ -149,7 +174,7 @@ PanelWindow {
     exclusionMode: ExclusionMode.Ignore
     property bool left: false
     anchors { top: true; bottom: true; left: root.left; right: !root.left }
-    implicitWidth: Math.min(code_ ? 760 : 420, screen?.width ?? 420)
+    implicitWidth: Math.min(shop ? 1120 : code_ ? 760 : 420, screen?.width ?? 420)
     mask: Region { item: sheet }
     WlrLayershell.namespace: "dux-customize"
     WlrLayershell.layer: WlrLayer.Overlay
@@ -171,11 +196,11 @@ PanelWindow {
         x: root.left ? 16 : 0
         y: 60
         width: parent.width - 16
-        height: root.code_ ? parent.height - 76 : Math.min(parent.height - 76, heading.height + reach.height + list.height + foot.height + 104)
+        height: root.code_ || root.shop ? parent.height - 76 : Math.min(parent.height - 76, heading.height + reach.height + list.height + foot.height + 104)
         radius: Theme.cornerRadiusXL
         color: Theme.surfaceContainer
         focus: true
-        Keys.onEscapePressed: root.code_ ? root.written = "" : root.daemon.tuning = false
+        Keys.onEscapePressed: root.shop ? root.shop = false : root.code_ ? root.written = "" : root.daemon.tuning = false
         transform: Translate { x: (1 - sheet.opacity) * (root.left ? -60 : 60) }
         opacity: 0
         onOpacityChanged: if (opacity === 0 && !root.daemon.tuning) root.gone()
@@ -185,7 +210,7 @@ PanelWindow {
         Label {
             id: heading
             anchors { left: parent.left; right: side.left; top: parent.top; margins: 24 }
-            text: root.code_ ? root.code_.text + (root.code_.kind === "wallpaper" ? ": your own code" : "") : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
+            text: root.shop ? "Workshop: " + (root.everywhere ? "all themes" : root.daemon.themes.find(t => t.current)?.title ?? "this desktop") : root.code_ ? root.code_.text + (root.code_.kind === "wallpaper" ? ": your own code" : "") : root.daemon.themes.find(t => t.current)?.title ?? "This desktop"
             elide: Text.ElideRight
             font.pixelSize: Theme.fontSizeXLarge * 1.5
             font.variableAxes: ({ "wght": 700, "wdth": 25, "ROND": 100, "GRAD": 100 })
@@ -201,7 +226,7 @@ PanelWindow {
 
         DButtonGroup {
             id: reach
-            visible: !root.code_ || root.code_.kind === "wallpaper"
+            visible: root.shop || !root.code_ || root.code_.kind === "wallpaper"
             anchors { left: parent.left; right: parent.right; top: heading.bottom; margins: 24; topMargin: 16 }
             fillWidth: true
             model: ["This theme", "All themes"]
@@ -214,7 +239,7 @@ PanelWindow {
 
         DButtonGroup {
             id: much
-            visible: root.twofold
+            visible: root.twofold && !root.shop
             anchors.fill: reach
             fillWidth: true
             model: ["How it looks", "All of its code"]
@@ -229,7 +254,7 @@ PanelWindow {
         }
 
         DFlickable {
-            visible: !root.code_
+            visible: !root.code_ && !root.shop
             anchors { left: parent.left; right: parent.right; top: reach.bottom; bottom: foot.top; leftMargin: 24; rightMargin: 24; topMargin: 8; bottomMargin: 16 }
             contentHeight: list.height
             clip: true
@@ -293,6 +318,39 @@ PanelWindow {
                         }
                     }
                 }
+                Label { visible: !root.everywhere && Themes.current !== ""; text: "Theme settings"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
+                Options { visible: !root.everywhere && Themes.current !== "" }
+                Label { text: "Logic"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
+                Label {
+                    width: parent.width
+                    text: "What widgets do when something happens"
+                    font.pixelSize: Theme.fontSizeSmall
+                    color: Theme.surfaceVariantText
+                }
+                Repeater {
+                    model: root.rules.length
+                    Item {
+                        id: rule
+                        required property int index
+                        readonly property var it: root.rules[index] ?? null
+                        readonly property string path: Themes.at(root.everywhere ? "" : Themes.current) + `logic/${it?.name}.qml`
+                        width: parent.width
+                        height: 46
+                        Icon { id: bolt; anchors.verticalCenter: parent.verticalCenter; name: "bolt"; size: 22; color: Theme.surfaceVariantText }
+                        Label { anchors { left: bolt.right; leftMargin: 12; right: change.left; rightMargin: 8; verticalCenter: parent.verticalCenter } text: rule.it?.name ?? ""; elide: Text.ElideRight }
+                        DActionButton { id: change; anchors { right: flip.left; rightMargin: 12; verticalCenter: parent.verticalCenter } iconName: "edit"; tooltipText: "Change it"; buttonSize: 36; onClicked: root.visit(`logic/${rule.it.name}.qml`) }
+                        DToggle {
+                            id: flip
+                            anchors { right: parent.right; verticalCenter: parent.verticalCenter }
+                            checked: !(rule.it?.off ?? true)
+                            onToggled: on => {
+                                flipper.path = rule.path;
+                                flipper.setText(Blocks.turned(flipper.text(), !on));
+                            }
+                        }
+                    }
+                }
+                DButton { text: "Logic and code"; iconName: "code"; variant: "tonal"; onClicked: root.visit("") }
                 Label { visible: root.layers.length > 0; text: "Layers"; topPadding: 14; bottomPadding: 4; color: Theme.primary; font.weight: Font.DemiBold }
                 Label {
                     visible: root.layers.length > 0
@@ -403,7 +461,7 @@ PanelWindow {
         Loader {
             id: writing
             property bool again: false
-            active: root.code_ !== null && !again
+            active: root.code_ !== null && !again && !root.shop
             anchors { left: parent.left; right: parent.right; top: reach.visible || much.visible ? reach.bottom : heading.bottom; bottom: foot.top; margins: 24; bottomMargin: 16 }
             sourceComponent: CodeEditor {
                 kind: root.code_?.kind ?? "clock"
@@ -415,20 +473,40 @@ PanelWindow {
             }
         }
 
+        FileView {
+            id: flipper
+            printErrors: false
+            blockLoading: true
+            atomicWrites: true
+            onSaved: Themes.changed(path)
+        }
+        Loader {
+            id: workshop
+            active: root.shop
+            anchors { left: parent.left; right: parent.right; top: reach.bottom; bottom: foot.top; margins: 24; topMargin: 16; bottomMargin: 16 }
+            sourceComponent: Workshop {
+                daemon: root.daemon
+                theme: root.everywhere ? "" : Themes.current
+                wanted: root.shopFile
+                onMade: path => root.wear(path)
+                onPlace: widget => root.create(widget, root.everywhere ? "" : Themes.current)
+            }
+        }
+
         Flow {
             id: foot
             anchors { left: parent.left; right: parent.right; bottom: parent.bottom; margins: 24 }
             spacing: 8
-            DButton { text: root.code_ ? "Back" : "Done"; onClicked: root.code_ ? root.written = "" : root.daemon.tuning = false }
+            DButton { text: root.code_ || root.shop ? "Back" : "Done"; variant: root.shop ? "text" : "filled"; onClicked: root.shop ? root.shop = false : root.code_ ? root.written = "" : root.daemon.tuning = false }
             DButton {
-                visible: !root.code_ && "ownCard" in (root.daemon.pluginService?.availablePlugins ?? {})
+                visible: !root.code_ && !root.shop && "ownCard" in (root.daemon.pluginService?.availablePlugins ?? {})
                 text: "New widget"
                 iconName: "add"
                 variant: "tonal"
                 onClicked: root.written = "widget"
             }
             DButton {
-                visible: root.entry_?.kind === "widget" && root.entry_.id !== ""
+                visible: !root.shop && root.entry_?.kind === "widget" && root.entry_.id !== ""
                 text: "Move or resize"
                 variant: "tonal"
                 onClicked: {
@@ -437,13 +515,13 @@ PanelWindow {
                 }
             }
             DButton {
-                visible: !root.code_ && root.scene?.trust === "no"
+                visible: !root.code_ && !root.shop && root.scene?.trust === "no"
                 text: "Let its code run"
                 variant: "text"
                 onClicked: root.daemon.allow(root.scene.folder, true)
             }
             DButton {
-                visible: !root.code_ && !root.everywhere && (Object.keys(Scene.chosen[root.scene?.wallpaper] ?? {}).length > 0 || root.layers.some(l => l.id && Number.isFinite(l.chosen)))
+                visible: !root.code_ && !root.shop && !root.everywhere && (Object.keys(Scene.chosen[root.scene?.wallpaper] ?? {}).length > 0 || root.layers.some(l => l.id && Number.isFinite(l.chosen)))
                 text: "Reset"
                 variant: "text"
                 onClicked: {

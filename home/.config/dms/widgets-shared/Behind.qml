@@ -7,7 +7,7 @@ import QtQuick.Effects
 Item {
     id: root
 
-    default property alias content: holder.data
+    default property alias content: inside.data
     property var card: null
     property bool active: card?.pluginData?.behind ?? false
     property string screenName: ""
@@ -43,6 +43,17 @@ Item {
             maskSource: mask
             maskThresholdMin: 0.5
             maskSpreadAtMin: 1
+        }
+
+        // What the rules do to it, which are in the workshop
+        Item {
+            anchors.fill: parent
+            opacity: logic.shown
+            scale: logic.size
+            rotation: logic.turn
+            transform: Translate { x: logic.moveX; y: logic.moveY }
+            Item { id: inside; anchors.fill: parent }
+            Logic { id: logic; anchors.fill: parent; card: root.card; widget: inside }
         }
     }
 

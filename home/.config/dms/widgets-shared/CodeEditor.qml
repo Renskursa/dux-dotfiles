@@ -144,50 +144,14 @@ Column {
         }
     }
 
-    Rectangle {
+    CodeArea {
+        id: editor
         visible: root.editing
         width: parent.width
         height: root.room
-        radius: Theme.cornerRadius
-        color: Theme.surfaceContainerHighest
-
-        Flickable {
-            id: scroll
-            anchors.fill: parent
-            anchors.margins: Theme.spacingM
-            clip: true
-            boundsBehavior: Flickable.StopAtBounds
-            contentWidth: Math.max(width, editor.implicitWidth)
-            contentHeight: Math.max(height, editor.implicitHeight)
-
-            TextEdit {
-                id: editor
-                width: scroll.contentWidth
-                height: scroll.contentHeight
-                color: Theme.surfaceText
-                selectionColor: Theme.primary
-                selectedTextColor: Theme.onPrimary
-                selectByMouse: true
-                activeFocusOnTab: true
-                textFormat: TextEdit.PlainText
-                font { family: Theme.monoFontFamily; pixelSize: Theme.fontSizeSmall }
-                onTextChanged: root.done = false
-                onCursorRectangleChanged: {
-                    const c = cursorRectangle;
-                    if (!activeFocus)
-                        return;
-                    scroll.contentX = Math.max(Math.min(scroll.contentX, c.x), c.x + 12 - scroll.width);
-                    scroll.contentY = Math.max(Math.min(scroll.contentY, c.y), c.y + c.height - scroll.height);
-                }
-                Keys.onTabPressed: insert(cursorPosition, "    ")
-                Keys.onPressed: event => {
-                    if (event.key === Qt.Key_S && event.modifiers & Qt.ControlModifier) {
-                        root.save();
-                        event.accepted = true;
-                    }
-                }
-            }
-        }
+        wrong: Number(/^Line (\d+)/.exec(root.problem)?.[1] ?? 0)
+        onEdited: root.done = false
+        onSave: root.save()
     }
 
     StyledText {

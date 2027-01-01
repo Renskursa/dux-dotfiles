@@ -18,6 +18,8 @@ and, for colours that are not from the wallpaper, colors.json next to it, which 
 It can bring code, for which you are asked once. Nothing of it needs to be named in theme.json, only where it goes ("layout"):
   look/clock.qml, look/mediaCard.qml ...   the clock, the cards and, with loginCard.qml, the lock screen; next to them their pictures and fonts
   widgets/NAME.qml                         a widget that is only there with this theme:  "layout": "scene --put NAME=0.7,0.1,0.2,0.2"
+  logic/NAME.qml                           what widgets do when something happens; Super+F10, C has a workshop that makes them from blocks
+  options.json                             settings of the theme, for its code to ask with Themes.option("id", 1); also made there
   effect.glsl                              how windows open and close, see dux-effect --help
   transition.frag                          how workspaces change:  "transition": {"title": "Ink", "about": "a blot", "damping": 1, "stiffness": 300}
 """
@@ -307,14 +309,34 @@ def trust(run, *folders):
     known = load(TRUSTED)
     save(TRUSTED, {**known, **{f: {'code': code(f), 'run': run} for f in folders if code(f) and not known.get(f, {}).get('mine')}})
 
+def logic(folder):
+    """Its rules: { name, for: the widgets it is about or none for all, off }"""
+    found = []
+    for path in sorted(glob.glob(glob.escape(folder) + '/logic/*.qml')):
+        with open(path) as f:
+            text = f.read()
+        about = re.search(r'^// for: (.+)$', text, re.M)
+        found.append({'name': os.path.basename(path)[:-4], 'for': [w.strip() for w in about[1].split(',')] if about else [], 'off': bool(re.search(r'^// off$', text, re.M))})
+    return found
+
+def files(name):
+    """All that can be changed by hand in a theme, or what you have for all of them: { path, link }"""
+    folder = f'{THEMES}/{name}' if name else HOME + '/.config/dms'
+    kinds = ('*.glsl', '*.frag', 'theme.json', 'colors.json', 'options.json', 'scene.json', *(f'{d}/*.{e}' for d in ('look', 'logic', 'widgets', '[0-9]*') for e in ('qml', 'js', 'json', 'frag'))) if name else (
+        'options.json', 'clocks/*.qml', 'looks/*/*.qml', 'logic/*.qml', 'widgets/*.qml', 'widgets/*.py', 'wallpapers/*.qml')
+    return [{'path': p[len(folder) + 1:], 'link': os.path.islink(p)} for k in kinds for p in sorted(glob.glob(f'{glob.escape(folder)}/{k}'))]
+
 def brings(name):
-    """What a theme has besides its wallpaper, for Themes.qml"""
+    """What a theme has besides its wallpaper, for Themes.qml; without a name what you have for all of them"""
+    if not name:
+        return {'run': 'yes', 'shipped': False, 'look': [], 'widgets': [], 'logic': logic(HOME + '/.config/dms'), 'transition': False}
     folder, own = f'{THEMES}/{name}', load(f'{THEMES}/{name}/theme.json').get('transition')
     def found(kind):
         return sorted(os.path.basename(p)[:-4] for p in glob.glob(f'{folder}/{kind}/*.qml'))
     look, widgets = [f for f in found('look') if drawing(name, f).startswith(THEMES)], found('widgets')
+    rules = logic(folder)
     drawn = isinstance(own, dict) and os.path.exists(folder + '/transition.frag.qsb')
-    return (look or widgets or drawn) and {'run': trusted(folder), 'shipped': not code(folder), 'look': look, 'widgets': widgets, 'transition': drawn and {
+    return (look or widgets or rules or drawn) and {'run': trusted(folder), 'shipped': not code(folder), 'look': look, 'widgets': widgets, 'logic': rules, 'transition': drawn and {
         'title': own.get('title', title(name)), 'about': own.get('about', ''), 'motion': {'damping': own.get('damping', 1), 'stiffness': own.get('stiffness', 400)}}}
 
 def build(name):
@@ -354,6 +376,7 @@ def main():
     # For the picker, which is what sets things in Dux.
     for quiet in ('--use', '--used', '--list', '--fit', '--brings'):
         a.add_argument(quiet, help=argparse.SUPPRESS, **({'action': 'store_true'} if quiet in ('--list', '--fit', '--brings') else {}))
+    a.add_argument('--files', metavar='NAME', help=argparse.SUPPRESS)  # for the workshop
     for folder in ('--code', '--allow', '--refuse'):
         a.add_argument(folder, metavar='FOLDER', help=argparse.SUPPRESS)
     a = a.parse_args()
@@ -365,7 +388,9 @@ def main():
     if a.code:
         print(trusted(a.code))
     elif a.brings:
-        print(json.dumps({n: b for n in names() if (b := brings(n))}))
+        print(json.dumps({n: b for n in ['', *names()] if (b := brings(n))}))
+    elif a.files is not None:
+        print(json.dumps(files(a.files)))
     elif a.new:
         new(*a.new)
     elif a.build:
